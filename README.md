@@ -116,8 +116,10 @@ const posts = defineCollection({
 ```
 
 Field types: `text`, `textarea`, `email`, `number`, `checkbox`, `date`,
-`select` (+`hasMany`), `relationship` (+`hasMany`), `upload`, `richText`
-(structured nodes), `html` (sanitized), `blocks`, `array`, `json`.
+`select` (+`hasMany`), `relationship` (+`hasMany`), `upload`, `gallery`
+(ordered uploads with per-item alt/caption), `link` (a document or a URL),
+`embed` (a URL resolved to a provider), `richText` (structured nodes), `html`
+(sanitized), `blocks`, `array` (a repeater), `json`.
 
 ## REST API
 
@@ -199,8 +201,34 @@ in-progress doc as you type for true live preview (Mode B) — subscribe with
 `highseam/PreviewBanner.svelte`) into the previewed page. See
 `src/routes/preview/venues/[id]` for a working reference.
 
+**Click-to-edit.** Mark what each element shows and a click on it in the
+preview pane jumps the form to that field (tab opened, field focused):
+
+```svelte
+<script>import { previewField } from 'highseam/preview';</script>
+<h1 use:previewField={'title'}>{post.title}</h1>
+<div use:previewField={'content'}>…</div>
+```
+
+It is a plain function (`previewField(node, 'title')`), so it works outside
+Svelte too, and does nothing when the page is not inside the preview pane.
+Links and controls inside a marked element keep working; Alt-click jumps
+from those. `src/routes/posts/[slug]` is the working reference.
+
 ## Admin: theming, tabs, filters, bulk
 
+- **The frame** — `<AdminShell {data}>` (from
+  `highseam/admin/AdminShell.svelte`) is the whole admin frame: sidebar,
+  small-screen menu, ⌘K / Ctrl-K jump palette (collections, globals, "New …",
+  documents by title), a per-browser theme switch, toasts. The layout stub is
+  that one component, so the frame updates with the package; replace it with
+  your own markup to build a different one. `<Dashboard {data}>` +
+  `loadDashboard()` are the first screen: recent edits, drafts waiting to be
+  published, collections.
+- **Where is this used?** — every document page can list what references it
+  (`<UsageList>`, `GET /api/<collection>/<id>/usage`), and Delete names those
+  places before asking. The scan reads references at any depth: blocks,
+  array rows, block nodes in rich text, localized fields, globals.
 - **Theme** — `admin.theme: 'light' | 'dark' | 'system'`. The built-in dark
   theme is **lodestone** (a lode is a seam of ore; a lodestone is the miners'
   compass). A highseam theme is nothing more than a CSS token file — see
@@ -280,7 +308,8 @@ Mark a collection `upload: true` (optionally with `mimeTypes` / `maxFileSize`)
 and its documents carry a stored file with managed `filename`, `mimeType`,
 `filesize`, and `url` fields. Files live on disk in dev (`.data/uploads`) and
 in **R2** in production (uncomment the bucket in `wrangler.toml`), served from
-`/media/<key>` with immutable cache headers. Reference uploads from other
+`/media/<key>` with immutable cache headers and Range support (audio and
+video seek; R2 streams only the bytes asked for). Reference uploads from other
 collections with the `upload` field type — they populate like relationships:
 
 One original is the source of truth. Declare a `focalPoint` field and the
@@ -412,10 +441,15 @@ fallback, locale-aware queries), **media** (fs/R2 storage, focal points +
 aspect previews, in-context editing, `mediaSrc()` transforms, provenance
 imports), **globals**, **generated TS types**, **GraphQL**, **plugins**,
 first-user onboarding, REST + Local APIs, table-backed collections over
-existing D1 tables, auto-generated admin.
+existing D1 tables, auto-generated admin, the **repeater** for array fields,
+**gallery**, **embed** and **link** fields, **upload dedupe** by content
+hash, **field-scoped drafts** on table-backed collections, a **⌘K palette**,
+**where-used**, **click-to-edit** from the preview, Range requests on media.
 
-Not yet (see [ROADMAP](./ROADMAP.md)): gallery + embed nodes, repeater UI for
-array fields, upload dedupe, link fields, named collection queries. Not
+Not yet (see [ROADMAP](./ROADMAP.md)): named collection queries, a
+large-file / direct-to-R2 upload path (uploads are read into memory to hash
+them), side-by-side translation, release bundles (several drafts published
+together). Not
 planned near-term: jobs/queues, email flows (verification /
 forgot-password), multi-tenancy, admin i18n, collaborative cursors.
 

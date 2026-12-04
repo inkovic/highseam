@@ -1,5 +1,13 @@
 # Roadmap — enhanced fields
 
+> **Status, 4 Dec 2026.** Read the headings below as written in August, not
+> as the current state. Wave 1 (repeater, gallery, embed, upload dedupe)
+> shipped in 1.6.0. From Wave 2, the link field and the rich-text QoL
+> (slash menu, drag-reorder) shipped in 1.7.0; "edit inside MediaPicker" is
+> still deferred. Wave 3 has not started. 1.8.x was drafts on table-backed
+> collections and 1.9.0 the authoring experience; neither was on this page.
+> `CHANGELOG.md` is the record.
+
 Written 2026-08-10 after the 1.5.x media rounds; revised same week against
 the consumer ledger (PawScapes pressure-test). Inspiration screened from
 WPBakery's 50-element catalogue (plus its 9 deprecated); the working method is

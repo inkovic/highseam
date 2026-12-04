@@ -1,5 +1,113 @@
 # Changelog
 
+## 1.9.0 — 2026-12-04 · the editor's release: a frame that travels, jump anywhere, where-used, click-to-edit, media seeking
+
+Nothing here changes stored data or an existing API. An app that upgrades
+and ports no stubs still gets everything marked **(package)**; the rest
+arrives when it ports the stubs listed at the end.
+
+### For the person editing
+
+- **The admin frame is a package component** (`highseam/admin/AdminShell.svelte`).
+  The layout stub was 77 lines of sidebar markup that every app owned a copy
+  of, so the frame could not improve without a hand port, and it had no
+  small-screen layout at all (a consumer wrote its own). The stub is now
+  `<AdminShell {data}>`, and the shell brings:
+  - a sidebar that stays put while a long form scrolls (Log out used to sit
+    at the bottom of the page, not the window);
+  - under 768px, a top bar and a slide-over menu;
+  - a theme switch (System / Light / Dark) per browser, in a `hs_theme`
+    cookie; `admin.theme` in the config is the default it starts from.
+- **⌘K / Ctrl-K: jump anywhere.** Collections, globals, "New …" for each
+  collection, and documents by title from every collection as you type (the
+  pickers' `/api/<collection>/options?q=` endpoint, so read access applies).
+  Inside a rich-text editor ⌘K is still "add link".
+- **A dashboard that answers "where was I?"** (`loadDashboard` +
+  `Dashboard.svelte`): the documents edited most recently across content
+  collections, how many drafts are waiting to be published (each links to the
+  list's "Unpublished changes" filter), then the collections with a "New"
+  link. The database adapter line only shows on an empty install. Same number
+  of queries as the counts cost before, plus one per collection with drafts.
+- **Lists read like a list** (`ListCell.svelte`, `columnLabel`): column
+  headings are field labels ("Published at", not `publishedAt`; "Status", not
+  `_status`); status is a chip; a select shows its label; a checkbox is a
+  tick and an unknown one is a dash; `createdAt`/`updatedAt` read "3 days
+  ago" with the date on hover; an upload shows a thumbnail; rich text shows
+  the start of its text; blocks and arrays show a count.
+- **A related document shows its title, not its id (package).**
+  `displayValue` tried `id` first unless told otherwise, so a populated
+  `author` column printed a uuid. It now prefers title, name, label, email,
+  filename, slug. Passing `'id'` still gives the id. Plain objects print as
+  JSON, never `[object]`.
+- **Where is this used?** on every document (`UsageList.svelte`,
+  `GET /api/<collection>/<id>/usage`), on demand, and **Delete says what
+  still points at the document** before it asks (`confirmDelete`). Media
+  documents keep their always-loaded list.
+- **Usage scans see every reference (package).** `findUsage` and
+  `referencedIds` read top-level fields only. An image used inside a block,
+  an array row, a block node in rich text, a localized field, or a global
+  showed "Used in 0 places — safe to delete", and the media picker's Unused
+  filter offered it. One walker (`core/refs.ts`) now reads every place the
+  config lets a reference live. A use on a global is reported as collection
+  `globals`. `npm run test:refs`.
+- **Click a thing in the preview to edit it** (`previewField` in
+  `highseam/preview`). Mark elements on the previewed page
+  (`<h1 use:previewField={'title'}>`); clicking one scrolls the form to that
+  field, opens its tab or section, focuses it and flashes the row. The
+  listening side is in `DocForm` **(package)**, so an app only adds the
+  marks. Links and controls inside a marked element keep working (Alt-click
+  to jump from those). Outside the preview pane the action does nothing.
+- **A character count on fields with `maxLength` (package)**, live, red past
+  the limit, so the limit is visible before Save refuses it.
+- **Sub-field parity and smaller things (package):** a multi-select can be
+  emptied (with nothing chosen it posted no entry, so the old value stayed);
+  the password field on a user form is `autocomplete="new-password"` so a
+  browser does not fill a saved password into someone else's record;
+  errors on blocks, rich-text and HTML fields sit directly under the field.
+
+### For audio and video
+
+- **`/media/<key>` answers Range requests** (`serveMedia` in
+  `highseam/server/media.js`): 206 with `Content-Range`, 416 past the end,
+  `Accept-Ranges: bytes`. A player can seek without downloading from the
+  start (Safari in particular expects this of media). Storage adapters
+  gain an optional `read(key, range)`; R2 and the dev filesystem implement
+  it, so only the requested bytes are read and a whole file is streamed, not
+  buffered. A custom storage without `read()` still gets Range, cut from
+  `get()`. `npm run test:serve`.
+
+### Drafts
+
+- **A draft that edits nothing is not kept (table mode, package).** An
+  autosave after an edit was typed back, or Save draft with no change, left
+  an open draft with an empty edit list that counted as "Unpublished
+  changes". Such a save now removes the open draft and returns the live
+  document.
+
+### Stub changes
+
+Apps own their copies; `npx highseam-init --check-stubs` lists the lines.
+Running `npx highseam-init` again adds new files and skips existing ones.
+
+- `routes/admin/+layout.svelte`: replaced by `<AdminShell {data}>`. An app
+  with its own frame can keep it; nothing else depends on the change.
+- `routes/admin/+layout.server.ts`: `theme` reads the `hs_theme` cookie
+  first. Without this the switch still works, applied after load.
+- `routes/admin/+page.server.ts` + `+page.svelte`: `loadDashboard` +
+  `<Dashboard {data}>`.
+- `routes/admin/[collection]/+page.svelte`: `columnLabel` in the headings and
+  search placeholder, `<ListCell>` in the cells.
+- `routes/admin/[collection]/[id]/+page.svelte`: `<UsageList>` (media: with
+  the loaded list; others: on demand); Delete goes through `confirmDelete`;
+  the header and the side column wrap on narrow screens.
+- `routes/admin/[collection]/[id]/+page.server.ts`: only the newest leading
+  draft row is marked as the open draft (older consecutive draft rows are
+  autosaves from before 1.8.1). Carried by a consumer since November.
+- `routes/api/[collection]/[id]/usage/+server.ts`: **new**.
+- `routes/media/[...key]/+server.ts`: one line, `serveMedia(...)`.
+- `routes/admin/login/+page.svelte`, `create-first-user/+page.svelte`:
+  `autocomplete` on the email and password inputs.
+
 ## 1.8.2 — 2026-12-04 · a partial update to a global keeps saved fields; help text on sub-fields
 
 Both reported by a consumer (Talehoard, 1.8.1 on D1).
