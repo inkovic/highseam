@@ -495,11 +495,38 @@ export interface StoredFile {
 	contentType: string;
 }
 
+/** Which bytes of a file to read: from `offset` (for `length`), or the last `suffix` bytes. */
+export interface FileRange {
+	offset?: number;
+	length?: number;
+	suffix?: number;
+}
+
+/** A file, or a slice of one, read without buffering the whole object. */
+export interface StoredRead {
+	/** The requested bytes. */
+	body: ReadableStream<Uint8Array> | Uint8Array;
+	contentType: string;
+	/** Size of the WHOLE file in bytes (not of this slice). */
+	size: number;
+	/** Where the returned slice starts and how long it is. */
+	offset: number;
+	length: number;
+}
+
 export interface FileStorage {
 	readonly name: string;
 	put(key: string, bytes: Uint8Array, contentType: string): Promise<void>;
 	get(key: string): Promise<StoredFile | null>;
 	delete(key: string): Promise<void>;
+	/**
+	 * Optional (1.9.0): read a file, or a byte range of it, as a stream.
+	 * `/media/<key>` uses it to answer Range requests (audio and video
+	 * seeking) and to serve large files without holding them in memory.
+	 * Storages without it still get Range support, sliced from `get()`.
+	 * A range starting past the end resolves with `length: 0`.
+	 */
+	read?(key: string, range?: FileRange): Promise<StoredRead | null>;
 }
 
 // ---------------------------------------------------------------------------

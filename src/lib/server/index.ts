@@ -9,7 +9,8 @@ import { CMS } from '$lib/core/cms';
 import { D1Adapter } from '$lib/core/adapters/d1';
 import { MemoryAdapter } from '$lib/core/adapters/memory';
 import { R2Storage } from '$lib/core/adapters/r2';
-import type { CMSConfig, DatabaseAdapter, Doc, FileStorage, StoredFile } from '$lib/core/types';
+import type { CMSConfig, DatabaseAdapter, Doc } from '$lib/core/types';
+import { FsStorage } from './fs-storage';
 
 let nodeCms: CMS | null = null;
 
@@ -30,41 +31,6 @@ function nodeFileAdapter(): DatabaseAdapter {
 			await fs.writeFile('.data/db.json', JSON.stringify(store, null, 2));
 		}
 	});
-}
-
-/** Filesystem storage for dev: files under .data/uploads/<key>. */
-class FsStorage implements FileStorage {
-	readonly name = 'fs';
-	private base = '.data/uploads';
-
-	async put(key: string, bytes: Uint8Array, contentType: string): Promise<void> {
-		const fs = await import('node:fs/promises');
-		const path = `${this.base}/${key}`;
-		await fs.mkdir(path.slice(0, path.lastIndexOf('/')), { recursive: true });
-		await fs.writeFile(path, bytes);
-		await fs.writeFile(`${path}.meta`, contentType);
-	}
-
-	async get(key: string): Promise<StoredFile | null> {
-		if (key.includes('..')) return null;
-		try {
-			const fs = await import('node:fs/promises');
-			const bytes = new Uint8Array(await fs.readFile(`${this.base}/${key}`));
-			const contentType = await fs
-				.readFile(`${this.base}/${key}.meta`, 'utf-8')
-				.catch(() => 'application/octet-stream');
-			return { bytes, contentType };
-		} catch {
-			return null;
-		}
-	}
-
-	async delete(key: string): Promise<void> {
-		if (key.includes('..')) return;
-		const fs = await import('node:fs/promises');
-		await fs.rm(`${this.base}/${key}`, { force: true });
-		await fs.rm(`${this.base}/${key}.meta`, { force: true });
-	}
 }
 
 export function getCMS(cmsConfig: CMSConfig, platform?: App.Platform): CMS {
