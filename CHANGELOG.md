@@ -1,5 +1,26 @@
 # Changelog
 
+## 1.9.3 — 2026-12-04 · GraphQL in dev on the Cloudflare adapter
+
+One more from the same run as 1.9.2, found a few hours later while taking
+screenshots for the docs.
+
+- **GraphQL works in dev on the Cloudflare adapter, and needs no `graphql`
+  of your own.** The endpoint stub imported `graphql` from the app while
+  highseam built the schema with its own import. A dev server that
+  pre-bundles server dependencies (the Cloudflare adapter on SvelteKit 3)
+  gave each a separate copy, and graphql-js refuses to run a schema from
+  another copy ("Duplicate "graphql" modules"): every query answered 500 in
+  dev. Production builds were fine. `highseam/core/graphql.js` now exports
+  the executor, and the stub imports it from there. With that stub an app no
+  longer has to add `graphql` as a direct dependency under pnpm.
+
+### Stub changes
+
+- `routes/api/graphql/+server.ts`: `graphql` is imported from
+  `highseam/core/graphql.js` with `getSchema`, not from `'graphql'`. The old
+  stub keeps working wherever it worked before.
+
 ## 1.9.2 — 2026-12-04 · found by following our own tutorial
 
 Four things a new app met between `sv create` and its first deploy. All

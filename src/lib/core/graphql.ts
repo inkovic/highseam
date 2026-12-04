@@ -23,6 +23,16 @@ import {
 	type GraphQLOutputType,
 	type ValueNode
 } from 'graphql';
+/**
+ * The executor, from the same copy of graphql-js that builds the schema.
+ * The endpoint stub imports it from here, not from 'graphql' (1.9.2): two
+ * copies of graphql-js in one process refuse to work together, and a dev
+ * server that pre-bundles dependencies (the Cloudflare adapter on SvelteKit
+ * 3) gave the app's import and this file one each. It also means an app no
+ * longer needs `graphql` as a dependency of its own.
+ */
+export { graphql } from 'graphql';
+
 import type { CMS } from './cms';
 import type { CollectionConfig, Doc, Field, ReqContext } from './types';
 

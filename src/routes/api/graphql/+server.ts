@@ -1,7 +1,6 @@
 import { json } from '@sveltejs/kit';
-import { graphql } from 'graphql';
 import type { RequestHandler } from './$types';
-import { getSchema } from '$lib/core/graphql';
+import { getSchema, graphql } from '$lib/core/graphql';
 import { APIError, ValidationError } from '$lib/core/types';
 
 /** POST /api/graphql — { query, variables?, operationName? } */
