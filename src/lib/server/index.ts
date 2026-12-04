@@ -16,6 +16,7 @@ import type { CMSConfig, DatabaseAdapter, Doc } from '$lib/core/types';
 import { FsStorage } from './fs-storage';
 
 let nodeCms: CMS | null = null;
+let warnedNoSecret = false;
 
 function nodeFileAdapter(): DatabaseAdapter {
 	return new MemoryAdapter({
@@ -53,11 +54,24 @@ function onWorkers(): boolean {
 
 export function getCMS(cmsConfig: CMSConfig, platform?: App.Platform, bindings?: CMSBindings): CMS {
 	// Where the bindings come from depends on the adapter: adapter-cloudflare
-	// up to 7 puts them on `platform.env`; from 9 (SvelteKit 3) there is no
+	// up to 7 puts them on `platform.env`; from 8 (SvelteKit 3) there is no
 	// `platform`, and the app passes `env` from `cloudflare:workers`.
 	const found = (platform?.env ?? bindings ?? {}) as CMSBindings;
 	const secret =
 		(typeof found.CMS_SECRET === 'string' ? found.CMS_SECRET : undefined) ?? env.CMS_SECRET ?? cmsConfig.secret;
+
+	// With no secret the CMS signs with a built-in development value that is
+	// in this package's source. Fine on a laptop; in production it means
+	// anyone can mint a session. Say so, once per process (1.9.2). It does not
+	// throw: a site that has run this way would go down on upgrade.
+	if (!secret && !dev && !warnedNoSecret) {
+		warnedNoSecret = true;
+		console.error(
+			'[highseam] CMS_SECRET is not set. Logins and preview links are being signed with the ' +
+				'built-in development secret, which is public, so anyone can forge a session. ' +
+				'Set CMS_SECRET to a long random value (Workers: `wrangler secret put CMS_SECRET`).'
+		);
+	}
 
 	// Production on Cloudflare: a fresh, stateless CMS over the D1 binding.
 	if (found.DB) {
@@ -71,7 +85,7 @@ export function getCMS(cmsConfig: CMSConfig, platform?: App.Platform, bindings?:
 	if (onWorkers() && !dev) {
 		throw new Error(
 			'[highseam] No D1 binding found. Bind a D1 database as `DB` in your wrangler config. ' +
-				'With @sveltejs/adapter-cloudflare 9+ (SvelteKit 3) bindings are no longer on `event.platform`: ' +
+				'With @sveltejs/adapter-cloudflare 8+ (SvelteKit 3) bindings are no longer on `event.platform`: ' +
 				"pass them in src/hooks.server.ts — import { env } from 'cloudflare:workers'; " +
 				'export const handle = createCMSHandle(cmsConfig, { env });'
 		);
@@ -107,7 +121,7 @@ export async function getUserFromCookies(
  *   import cmsConfig from './cms.config';
  *   export const handle = createCMSHandle(cmsConfig);
  *
- * On Cloudflare with @sveltejs/adapter-cloudflare 9+ (SvelteKit 3), where the
+ * On Cloudflare with @sveltejs/adapter-cloudflare 8+ (SvelteKit 3), where the
  * bindings are no longer on `event.platform`, pass them:
  *
  *   import { env } from 'cloudflare:workers';

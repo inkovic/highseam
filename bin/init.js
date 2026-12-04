@@ -24,16 +24,24 @@ const pkgVersion = JSON.parse(readFileSync(join(pkgRoot, 'package.json'), 'utf-8
 const cwd = process.cwd();
 
 /**
- * @sveltejs/adapter-cloudflare 9 (SvelteKit 3) no longer puts the bindings on
- * `event.platform`: hooks.server.ts has to hand highseam the `env` from
- * `cloudflare:workers`, or the CMS finds no database. Returns the hooks file
- * when the app is in that position and has not done it yet.
+ * The major version of @sveltejs/adapter-cloudflare the app asks for, or 0.
  */
-function cloudflareHooksGap() {
+function adapterCloudflareMajor() {
 	const appPkg = JSON.parse(readFileSync(join(cwd, 'package.json'), 'utf-8'));
 	const range = { ...appPkg.dependencies, ...appPkg.devDependencies }['@sveltejs/adapter-cloudflare'];
-	const major = range ? Number((String(range).match(/\d+/) ?? ['0'])[0]) : 0;
-	if (major < 9) return null;
+	return range ? Number((String(range).match(/\d+/) ?? ['0'])[0]) : 0;
+}
+
+/**
+ * @sveltejs/adapter-cloudflare 8 and later (SvelteKit 3) no longer put the
+ * bindings on `event.platform`: hooks.server.ts has to hand highseam the `env`
+ * from `cloudflare:workers`, or the CMS finds no database. Returns the hooks
+ * file when the app is in that position and has not done it yet.
+ * (1.9.1 drew this line at 9. `sv create` installs 8, which has no
+ * `event.platform` either.)
+ */
+function cloudflareHooksGap() {
+	if (adapterCloudflareMajor() < 8) return null;
 	const hooksPath = ['src/hooks.server.ts', 'src/hooks.server.js'].map((f) => join(cwd, f)).find((f) => existsSync(f));
 	if (!hooksPath) return null;
 	return readFileSync(hooksPath, 'utf-8').includes('cloudflare:workers') ? null : hooksPath;
@@ -99,7 +107,7 @@ if (process.argv.includes('--check-stubs')) {
 			continue;
 		}
 		const tpl = readFileSync(tplPath, 'utf-8').split('\n');
-		// Passing the Cloudflare bindings (adapter-cloudflare 9+) is the documented
+		// Passing the Cloudflare bindings (adapter-cloudflare 8+) is the documented
 		// variant of the hooks stub, not drift from it.
 		const consumerRaw = readFileSync(destPath, 'utf-8').replace(
 			'createCMSHandle(cmsConfig, { env })',
@@ -139,7 +147,7 @@ if (process.argv.includes('--check-stubs')) {
 	if (hooksGap) {
 		console.log(
 			`\n  ✗ ${hooksGap.replace(cwd + '/', '')} does not pass the Cloudflare bindings.` +
-				`\n      @sveltejs/adapter-cloudflare 9+ has no event.platform, so highseam finds no D1 database:` +
+				`\n      @sveltejs/adapter-cloudflare 8+ has no event.platform, so highseam finds no D1 database:` +
 				`\n      import { env } from 'cloudflare:workers';` +
 				`\n      export const handle = createCMSHandle(cmsConfig, { env });`
 		);
@@ -331,7 +339,7 @@ for (const cssPath of appTailwindSheets()) {
 	}
 }
 
-// 2c. Cloudflare bindings under adapter-cloudflare 9+ (see cloudflareHooksGap).
+// 2c. Cloudflare bindings under adapter-cloudflare 8+ (see cloudflareHooksGap).
 const hooksGap = cloudflareHooksGap();
 if (hooksGap) {
 	const hooks = readFileSync(hooksGap, 'utf-8');
@@ -345,7 +353,7 @@ if (hooksGap) {
 					'createCMSHandle(cmsConfig, { env })'
 				)
 		);
-		updated.push(`${relHooks} (passes the Cloudflare bindings: adapter-cloudflare 9+ has no event.platform)`);
+		updated.push(`${relHooks} (passes the Cloudflare bindings: adapter-cloudflare 8+ has no event.platform)`);
 		if (!existsSync(join(cwd, 'worker-configuration.d.ts'))) {
 			manual.push(
 				`type the bindings (hooks.server.ts imports 'cloudflare:workers'):\n` +
@@ -355,7 +363,7 @@ if (hooksGap) {
 		}
 	} else {
 		manual.push(
-			`pass the Cloudflare bindings in ${relHooks} (adapter-cloudflare 9+ has no event.platform):\n` +
+			`pass the Cloudflare bindings in ${relHooks} (adapter-cloudflare 8+ has no event.platform):\n` +
 				`       import { env } from 'cloudflare:workers';\n` +
 				`       export const handle = createCMSHandle(cmsConfig, { env });`
 		);
@@ -409,11 +417,23 @@ for (const m of manual) steps.push(`REQUIRED — ${m}`);
 steps.push('npm run dev → open /admin and create the first user (they become admin).');
 steps.push('Shape your content in src/cms.config.ts — collections there get a database,\n     REST + GraphQL APIs, and admin UI automatically. Your own routes are untouched;\n     the CMS lives under /admin and /api.');
 
+if (adapterCloudflareMajor() === 8) {
+	// Seen with 8.0.4 and SvelteKit 3.4.1, in an app with no highseam in it:
+	// `redirect()` from a load function or endpoint answers 500 under
+	// `vite dev`. The admin redirects to its login page, so /admin shows a 500.
+	steps.unshift(
+		`REQUIRED for dev: move to @sveltejs/adapter-cloudflare 9. With 8 (what \`sv create\` installs),\n` +
+			`     redirect() answers 500 under \`vite dev\` (seen with 8.0.4), and the admin redirects to its login page:\n` +
+			`       ${pm} @sveltejs/adapter-cloudflare@9\n` +
+			`     then remove "main" from your wrangler config (9 sets the Worker entry itself).`
+	);
+}
+
 console.log('\nNext steps:');
 steps.forEach((s, i) => console.log(`  ${i + 1}. ${s}`));
 console.log(`
 Production (Cloudflare): bind D1 as DB, R2 as BUCKET, set CMS_SECRET.
-With @sveltejs/adapter-cloudflare 9+ (SvelteKit 3), run this again after
+With @sveltejs/adapter-cloudflare 8+ (SvelteKit 3), run this again after
 installing the adapter: it wires the bindings into src/hooks.server.ts.
 Docs: https://highseam.com · https://github.com/inkovic/highseam
 `);

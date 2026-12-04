@@ -1,5 +1,44 @@
 # Changelog
 
+## 1.9.2 — 2026-12-04 · found by following our own tutorial
+
+Four things a new app met between `sv create` and its first deploy. All
+were found by doing exactly that for the docs.
+
+- **Generated types resolve in your app.** `src/generated-types.ts` typed a
+  `richText` field as `import("./richtext").RichTextNode[]`, a path that
+  exists inside highseam and nowhere else, so any app with a rich text field
+  failed its type check on the generated file. It is now
+  `import("highseam/core/richtext.js")`. Regenerate
+  (`POST /api/generate-types`) to pick it up.
+- **`@sveltejs/adapter-cloudflare` 8 is handled like 9.** 1.9.1 wired the
+  Cloudflare bindings into `hooks.server.ts` for adapter 9 and later. 8 has
+  no `event.platform` either, and 8 is what `sv create` installs.
+  `highseam-init` and `--check-stubs` now draw the line at 8.
+- **`highseam-init` tells you to leave adapter 8.** With 8.0.4 and SvelteKit
+  3.4.1, `redirect()` answers 500 under `vite dev`. That is not highseam's
+  (an app with nothing but SvelteKit in it does the same), but the admin
+  redirects to its login page, so the first thing a new install showed was a
+  500 on `/admin`. Adapter 9.0.1 does not have the problem. The scaffolder
+  prints the two steps: install 9, remove `"main"` from the wrangler config.
+- **A missing `CMS_SECRET` is logged as an error in production.** With no
+  secret, logins and preview links are signed with a development value that
+  is in this package's source, so anyone can forge a session. That was
+  silent. It now logs once per process, on Workers and Node. It does not
+  throw, because a site that has been running this way would go down on
+  upgrade; check your logs after upgrading, and set the secret if you see it.
+
+Known and left: with the Cloudflare adapter on SvelteKit 3, dev runs on the
+Workers runtime and Vite pre-bundles server dependencies as it first meets
+them. The admin is one entry point per page, so the first visit to each admin
+page (dashboard, a list, a document) can answer 500 while Vite re-bundles and
+reloads. Reload and it is fine, and it stops once `node_modules/.vite` is
+warm. Excluding highseam from the server pre-bundle removes the 500s and
+breaks hydration of the admin instead, so that is not the fix; listing the
+entry points up front probably is, and is not done yet.
+
+No stub changes.
+
 ## 1.9.1 — 2026-12-04 · SvelteKit 3
 
 `npm i highseam` in a newly scaffolded app failed with a peer-dependency

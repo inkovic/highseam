@@ -57,7 +57,20 @@ Everything is driven by your `src/cms.config.ts`.
   admin components with their responsive classes overridden by your sheet's
   base classes. `highseam-init` adds `@source ".../node_modules/highseam/dist"`
   to your sheet; `--check-stubs` reports a sheet that lacks it.
-- **Cloudflare on SvelteKit 3 (`@sveltejs/adapter-cloudflare` 9+):** bindings
+- **Use `@sveltejs/adapter-cloudflare` 9 on SvelteKit 3.** `sv create`
+  installs 8 today. With 8.0.4 and SvelteKit 3.4.1, `redirect()` answers 500
+  under `vite dev` (reproduced in an app with no highseam in it), and the
+  admin redirects to its login page, so `/admin` shows a 500. Move to 9
+  (`npm i -D @sveltejs/adapter-cloudflare@9`) and remove `"main"` from your
+  wrangler config; 9 sets the Worker entry itself. `highseam-init` says so
+  when it sees 8.
+- **First visits 500 once in dev on the Cloudflare adapter (8+).** Dev runs
+  on the Workers runtime there and Vite pre-bundles server dependencies as it
+  meets them, so the first visit to each admin page can answer 500 while it
+  re-bundles. Reload; it stops once `node_modules/.vite` is warm. Do not
+  exclude highseam from `ssr.optimizeDeps`: that trades the 500s for broken
+  hydration in the admin.
+- **Cloudflare on SvelteKit 3 (`@sveltejs/adapter-cloudflare` 8+):** bindings
   are no longer on `event.platform`, so `hooks.server.ts` passes them:
   `import { env } from 'cloudflare:workers'` and
   `createCMSHandle(cmsConfig, { env })`. `highseam-init` writes that when it
@@ -194,7 +207,10 @@ wrangler d1 create highseam-db   # then uncomment the binding in wrangler.toml
 npm run deploy
 ```
 
-Set a strong `CMS_SECRET` (Pages env var). The CMS auto-detects the D1 binding.
+Set a strong `CMS_SECRET` (a Pages env var, or `wrangler secret put CMS_SECRET`
+on Workers). Without one, highseam signs logins with a development value that
+is in its source, and logs an error saying so on every cold start. The CMS
+auto-detects the D1 binding.
 
 ## Live preview (two separate apps, one database)
 

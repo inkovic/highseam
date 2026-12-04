@@ -28,7 +28,10 @@ function fieldType(f: Field, relNames: Map<string, string>): string {
 		case 'date':
 			return 'string';
 		case 'richText':
-			return 'import("$lib/core/richtext").RichTextNode[] | string';
+			// The generated file lives in the app, so this has to be the package
+			// path. It was `$lib/core/richtext` until 1.9.2: packaging rewrote that
+			// to "./richtext", which resolves inside highseam and nowhere else.
+			return 'import("highseam/core/richtext.js").RichTextNode[] | string';
 		case 'number':
 			return 'number';
 		case 'checkbox':
