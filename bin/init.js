@@ -15,13 +15,48 @@ import {
 	statSync,
 	writeFileSync
 } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const pkgRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
 const templates = join(pkgRoot, 'templates');
 const pkgVersion = JSON.parse(readFileSync(join(pkgRoot, 'package.json'), 'utf-8')).version;
 const cwd = process.cwd();
+
+/**
+ * @sveltejs/adapter-cloudflare 9 (SvelteKit 3) no longer puts the bindings on
+ * `event.platform`: hooks.server.ts has to hand highseam the `env` from
+ * `cloudflare:workers`, or the CMS finds no database. Returns the hooks file
+ * when the app is in that position and has not done it yet.
+ */
+function cloudflareHooksGap() {
+	const appPkg = JSON.parse(readFileSync(join(cwd, 'package.json'), 'utf-8'));
+	const range = { ...appPkg.dependencies, ...appPkg.devDependencies }['@sveltejs/adapter-cloudflare'];
+	const major = range ? Number((String(range).match(/\d+/) ?? ['0'])[0]) : 0;
+	if (major < 9) return null;
+	const hooksPath = ['src/hooks.server.ts', 'src/hooks.server.js'].map((f) => join(cwd, f)).find((f) => existsSync(f));
+	if (!hooksPath) return null;
+	return readFileSync(hooksPath, 'utf-8').includes('cloudflare:workers') ? null : hooksPath;
+}
+
+/** The app's own stylesheets that import Tailwind and do not scan highseam's components yet. */
+function appTailwindSheets() {
+	const found = [];
+	const walk = (dir) => {
+		if (!existsSync(dir)) return;
+		for (const entry of readdirSync(dir)) {
+			if (entry === 'node_modules' || entry.startsWith('.')) continue;
+			const full = join(dir, entry);
+			if (statSync(full).isDirectory()) walk(full);
+			else if (entry.endsWith('.css') && entry !== 'highseam.css') {
+				const css = readFileSync(full, 'utf-8');
+				if (/@import\s+['"]tailwindcss['"]/.test(css) && !css.includes('highseam/dist')) found.push(full);
+			}
+		}
+	};
+	walk(join(cwd, 'src'));
+	return found;
+}
 
 if (!existsSync(join(cwd, 'svelte.config.js')) && !existsSync(join(cwd, 'vite.config.ts'))) {
 	console.error('✗ Run this inside a SvelteKit project (no svelte.config.js / vite.config.ts found).');
@@ -64,7 +99,12 @@ if (process.argv.includes('--check-stubs')) {
 			continue;
 		}
 		const tpl = readFileSync(tplPath, 'utf-8').split('\n');
-		const consumerRaw = readFileSync(destPath, 'utf-8');
+		// Passing the Cloudflare bindings (adapter-cloudflare 9+) is the documented
+		// variant of the hooks stub, not drift from it.
+		const consumerRaw = readFileSync(destPath, 'utf-8').replace(
+			'createCMSHandle(cmsConfig, { env })',
+			'createCMSHandle(cmsConfig)'
+		);
 		const consumerLines = new Set(consumerRaw.split('\n').map(normalize));
 		const consumerBlob = normalize(consumerRaw);
 
@@ -85,6 +125,26 @@ if (process.argv.includes('--check-stubs')) {
 		}
 	}
 
+	// Not a stub, but the same kind of silent half-break (1.9.1).
+	const unscanned = appTailwindSheets();
+	for (const cssPath of unscanned) {
+		console.log(
+			`\n  ~ ${cssPath.replace(cwd + '/', '')} imports tailwindcss but does not scan highseam's admin components.` +
+				`\n      Its base classes can override responsive ones in the admin. Add, after the import:` +
+				`\n      @source "${relative(dirname(cssPath), join(cwd, 'node_modules/highseam/dist')).split('\\').join('/')}";`
+		);
+	}
+
+	const hooksGap = cloudflareHooksGap();
+	if (hooksGap) {
+		console.log(
+			`\n  ✗ ${hooksGap.replace(cwd + '/', '')} does not pass the Cloudflare bindings.` +
+				`\n      @sveltejs/adapter-cloudflare 9+ has no event.platform, so highseam finds no D1 database:` +
+				`\n      import { env } from 'cloudflare:workers';` +
+				`\n      export const handle = createCMSHandle(cmsConfig, { env });`
+		);
+	}
+
 	if (driftFiles || missingFiles) {
 		console.log(`
 Drift in ${driftFiles + missingFiles} of ${stubs.length} stub(s). "Missing" means the installed
@@ -97,7 +157,7 @@ the CHANGELOG under "Stub changes".
 		process.exit(1);
 	}
 	console.log(`\n  ✓ All ${stubs.length} stubs contain their ${pkgVersion} template lines. No drift.\n`);
-	process.exit(0);
+	process.exit(unscanned.length || hooksGap ? 1 : 0);
 }
 
 // ---------------------------------------------------------------------------
@@ -252,6 +312,56 @@ if (existsSync(layoutPath)) {
 	created.push('src/routes/+layout.svelte');
 }
 
+// 2b. An app that already has a Tailwind stylesheet (sv create --add
+// tailwindcss) now has two Tailwind builds, and only highseam.css scans the
+// package's admin components. The sheet that loads later can then override a
+// responsive class used in the package with its own base class (the app's
+// `.hidden` beating highseam.css's `md:flex`). Have the app's build scan the
+// package too, so each sheet is consistent on its own.
+for (const cssPath of appTailwindSheets()) {
+	const css = readFileSync(cssPath, 'utf-8');
+	const rel = relative(dirname(cssPath), join(cwd, 'node_modules/highseam/dist')).split('\\').join('/');
+	const patched = css.replace(
+		/(@import\s+['"]tailwindcss['"][^;]*;)/,
+		`$1\n/* highseam's admin components (see highseam.css) */\n@source "${rel}";`
+	);
+	if (patched !== css) {
+		writeFileSync(cssPath, patched);
+		updated.push(`${cssPath.replace(cwd + '/', '')} (added @source for highseam's admin components)`);
+	}
+}
+
+// 2c. Cloudflare bindings under adapter-cloudflare 9+ (see cloudflareHooksGap).
+const hooksGap = cloudflareHooksGap();
+if (hooksGap) {
+	const hooks = readFileSync(hooksGap, 'utf-8');
+	const relHooks = hooksGap.replace(cwd + '/', '');
+	if (hooks.includes('createCMSHandle(cmsConfig)')) {
+		writeFileSync(
+			hooksGap,
+			`import { env } from 'cloudflare:workers';\n` +
+				hooks.replace(
+					'createCMSHandle(cmsConfig)',
+					'createCMSHandle(cmsConfig, { env })'
+				)
+		);
+		updated.push(`${relHooks} (passes the Cloudflare bindings: adapter-cloudflare 9+ has no event.platform)`);
+		if (!existsSync(join(cwd, 'worker-configuration.d.ts'))) {
+			manual.push(
+				`type the bindings (hooks.server.ts imports 'cloudflare:workers'):\n` +
+					`       npx wrangler types\n` +
+					`       then add "worker-configuration.d.ts" to "include" in tsconfig.json`
+			);
+		}
+	} else {
+		manual.push(
+			`pass the Cloudflare bindings in ${relHooks} (adapter-cloudflare 9+ has no event.platform):\n` +
+				`       import { env } from 'cloudflare:workers';\n` +
+				`       export const handle = createCMSHandle(cmsConfig, { env });`
+		);
+	}
+}
+
 // 3. .gitignore: the skeleton ignores .env* but knows nothing about wrangler
 // or highseam conventions. Without these lines a consumer commits
 // .dev.vars (CMS_SECRET) and .data/ (the dev store — which contains user
@@ -303,5 +413,7 @@ console.log('\nNext steps:');
 steps.forEach((s, i) => console.log(`  ${i + 1}. ${s}`));
 console.log(`
 Production (Cloudflare): bind D1 as DB, R2 as BUCKET, set CMS_SECRET.
+With @sveltejs/adapter-cloudflare 9+ (SvelteKit 3), run this again after
+installing the adapter: it wires the bindings into src/hooks.server.ts.
 Docs: https://highseam.com · https://github.com/inkovic/highseam
 `);

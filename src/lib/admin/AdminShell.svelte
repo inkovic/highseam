@@ -14,6 +14,7 @@
 	import { page } from '$app/state';
 	import { afterNavigate } from '$app/navigation';
 	import type { Snippet } from 'svelte';
+	import { DEV } from 'esm-env';
 	import CommandPalette from './CommandPalette.svelte';
 	import Toasts from './Toasts.svelte';
 
@@ -68,6 +69,25 @@
 		isMac = /Mac|iPhone|iPad/.test(navigator.platform ?? '');
 	});
 
+	// Stylesheet check (dev only). An app with its own Tailwind stylesheet runs
+	// two Tailwind builds once highseam.css is added, and only highseam.css
+	// scans this package up front. Seen on the first dev page load of a fresh
+	// SvelteKit 3 app: the app's sheet, loaded later, did not have this
+	// package's responsive classes yet, so its base class (`hidden`) beat the
+	// one used here (`md:block`). The frame's layout is in the style block below so it cannot
+	// break that way, but the other admin components can; say how to fix it.
+	let probe: HTMLSpanElement | undefined = $state();
+	$effect(() => {
+		if (!DEV || !probe || !window.matchMedia('(min-width: 768px)').matches) return;
+		if (getComputedStyle(probe).display !== 'none') return;
+		console.warn(
+			'[highseam] Your own Tailwind stylesheet is overriding responsive classes in the admin components ' +
+				'(two Tailwind builds, and only highseam.css scans the package). Add this line to your stylesheet, ' +
+				'after its @import "tailwindcss":\n\n    @source "../node_modules/highseam/dist";\n\n' +
+				'(path relative to that file). `npx highseam-init` does it for you.'
+		);
+	});
+
 	const linkClass = (on: boolean) =>
 		`block rounded-(--radius) px-3 py-2 text-sm transition-colors ${
 			on ? 'bg-(--color-elevate-2) font-medium text-(--color-primary)' : 'text-(--color-fg) hover:bg-(--color-elevate-2)'
@@ -84,7 +104,7 @@
 		<CommandPalette bind:open={paletteOpen} {collections} {globals} />
 
 		<!-- Small screens: a top bar; the sidebar slides in over the page. -->
-		<header class="sticky top-0 z-30 flex items-center gap-3 border-b border-(--color-border) bg-(--color-elevate) px-3 py-2.5 md:hidden">
+		<header class="hs-top items-center gap-3 border-b border-(--color-border) bg-(--color-elevate) px-3 py-2.5">
 			<button
 				type="button"
 				onclick={() => (navOpen = true)}
@@ -108,17 +128,13 @@
 			</button>
 		</header>
 		{#if navOpen}
-			<button type="button" class="fixed inset-0 z-40 cursor-default bg-black/40 md:hidden" aria-label="Close menu" onclick={() => (navOpen = false)}></button>
+			<button type="button" class="hs-backdrop cursor-default bg-black/40" aria-label="Close menu" onclick={() => (navOpen = false)}></button>
 		{/if}
 
-		<div class="md:flex">
+		<div class="hs-frame">
 			<!-- No transform on this or any ancestor of <main>: the full-screen
 			     editors are position: fixed and must resolve against the window. -->
-			<aside
-				class="fixed inset-y-0 left-0 z-50 w-64 flex-col border-r border-(--color-border) bg-(--color-elevate) md:sticky md:top-0 md:z-auto md:flex md:h-screen md:w-60 md:shrink-0 {navOpen
-					? 'flex'
-					: 'hidden'}"
-			>
+			<aside class="hs-side border-r border-(--color-border) bg-(--color-elevate)" class:open={navOpen}>
 				<a href="/admin" class="flex items-center gap-2 border-b border-(--color-border) px-5 py-4">
 					<span class="inline-block h-2.5 w-2.5 rounded-full bg-(--color-primary)"></span>
 					<span class="truncate font-semibold tracking-tight">{title}</span>
@@ -184,13 +200,71 @@
 					</div>
 				</div>
 			</aside>
-			<main class="min-w-0 flex-1 p-4 md:p-8">
+			<main class="hs-main">
 				{@render children()}
 			</main>
 		</div>
+		<!-- Dev-only probe for the two-stylesheet problem (see the effect above). -->
+		{#if DEV}<span bind:this={probe} class="hidden md:block" aria-hidden="true"></span>{/if}
 	{:else}
 		<main class="flex min-h-screen items-center justify-center p-6">
 			{@render children()}
 		</main>
 	{/if}
 </div>
+
+<style>
+	/* The frame's own layout is plain CSS, not responsive utility classes: an
+	   app's second Tailwind stylesheet can override those (see the probe in
+	   the script), and a frame with no sidebar is not a failure to risk. */
+	.hs-top {
+		display: flex;
+		position: sticky;
+		top: 0;
+		z-index: 30;
+	}
+	.hs-backdrop {
+		position: fixed;
+		inset: 0;
+		z-index: 40;
+	}
+	.hs-side {
+		display: none;
+		flex-direction: column;
+		position: fixed;
+		top: 0;
+		bottom: 0;
+		left: 0;
+		z-index: 50;
+		width: 16rem;
+	}
+	.hs-side.open {
+		display: flex;
+	}
+	.hs-main {
+		min-width: 0;
+		flex: 1 1 0%;
+		padding: 1rem;
+	}
+	@media (min-width: 768px) {
+		.hs-frame {
+			display: flex;
+		}
+		.hs-top,
+		.hs-backdrop {
+			display: none;
+		}
+		.hs-side,
+		.hs-side.open {
+			display: flex;
+			position: sticky;
+			z-index: auto;
+			width: 15rem;
+			height: 100vh;
+			flex-shrink: 0;
+		}
+		.hs-main {
+			padding: 2rem;
+		}
+	}
+</style>

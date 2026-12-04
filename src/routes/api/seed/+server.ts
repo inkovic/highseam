@@ -1,7 +1,8 @@
 import { json } from '@sveltejs/kit';
-import { dev } from '$app/environment';
 import type { RequestHandler } from './$types';
 import { seed } from '$lib/server/seed';
+
+const dev = import.meta.env.DEV;
 
 /**
  * POST /api/seed — dev-only convenience to load demo content.

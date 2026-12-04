@@ -15,7 +15,10 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 		return {
 			global: toClientGlobal(g),
 			doc,
-			relOptions: await loadRelOptions(cms, { user }, { slug: g.slug, fields: g.fields })
+			relOptions: await loadRelOptions(cms, { user }, { slug: g.slug, fields: g.fields }),
+			// 1.9.1: as on a collection's edit form
+			mediaAspects: cms.config.media?.aspects ?? [],
+			galleryLayouts: cms.config.media?.galleryLayouts ?? []
 		};
 	} catch (err) {
 		if (err instanceof APIError) error(err.status, err.message);

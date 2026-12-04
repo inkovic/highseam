@@ -11,7 +11,11 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 	const col = cms.collection(params.collection);
 	return {
 		collection: toClientCollection(col),
-		relOptions: await loadRelOptions(cms, { user }, col)
+		relOptions: await loadRelOptions(cms, { user }, col),
+		// 1.9.1: the create form gets the same media registries as the edit form
+		// (aspect previews in the image editor, gallery layouts).
+		mediaAspects: cms.config.media?.aspects ?? [],
+		galleryLayouts: cms.config.media?.galleryLayouts ?? []
 	};
 };
 

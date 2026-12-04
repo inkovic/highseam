@@ -22,7 +22,8 @@
 
 	/** Preserve all current query params (search + facets) when changing one. */
 	function linkWith(overrides: Record<string, string | null>): string {
-		const params = new URLSearchParams(pageState.url.searchParams);
+		// .search, not .searchParams: under SvelteKit 3 page.url is read-only.
+		const params = new URLSearchParams(pageState.url.search);
 		for (const [k, v] of Object.entries(overrides)) {
 			if (v === null || v === '') params.delete(k);
 			else params.set(k, v);

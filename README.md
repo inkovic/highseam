@@ -24,7 +24,7 @@ SvelteKit imports.
 
 ## Install
 
-In any SvelteKit project:
+In any SvelteKit project (SvelteKit 3, or 2.12 and later):
 
 ```sh
 npm i highseam
@@ -50,6 +50,22 @@ Everything is driven by your `src/cms.config.ts`.
   — Tailwind v4 doesn't scan `node_modules`, so without it the admin's
   utilities (tabs, grids, picker) don't generate and the layout collapses. If
   you scaffolded before 0.4.0, add that line.
+- **Your own Tailwind stylesheet should scan the package too.** An app that
+  already has a Tailwind entry (`sv create --add tailwindcss`) ends up with
+  two Tailwind builds, and only `highseam.css` reads the package up front.
+  In dev, the first page load after starting the server could then render
+  admin components with their responsive classes overridden by your sheet's
+  base classes. `highseam-init` adds `@source ".../node_modules/highseam/dist"`
+  to your sheet; `--check-stubs` reports a sheet that lacks it.
+- **Cloudflare on SvelteKit 3 (`@sveltejs/adapter-cloudflare` 9+):** bindings
+  are no longer on `event.platform`, so `hooks.server.ts` passes them:
+  `import { env } from 'cloudflare:workers'` and
+  `createCMSHandle(cmsConfig, { env })`. `highseam-init` writes that when it
+  sees the adapter (run it again after installing the adapter), and
+  `--check-stubs` reports it. Without it, on Workers, highseam refuses to
+  start rather than quietly keep content in memory. Run `npx wrangler types`
+  and add `worker-configuration.d.ts` to `tsconfig.json`'s `include` so the
+  import is typed.
 - **Don't name your app `highseam`** — npm/pnpm refuse a dependency whose
   name matches the host package.
 - **Install from npm, always.** Releases go out with `npm publish`; consumers

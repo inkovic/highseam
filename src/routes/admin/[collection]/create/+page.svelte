@@ -17,6 +17,8 @@
 <DocForm
 	collection={data.collection}
 	relOptions={data.relOptions}
+	mediaAspects={data.mediaAspects}
+	galleryLayouts={data.galleryLayouts}
 	values={form?.values ?? {}}
 	errors={form?.errors ?? {}}
 	message={form?.message}

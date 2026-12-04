@@ -2,6 +2,7 @@
 	import { enhance } from '$app/forms';
 	import { beforeNavigate } from '$app/navigation';
 	import { tick } from 'svelte';
+	import { DEV } from 'esm-env';
 	import BlocksInput from './BlocksInput.svelte';
 	import FieldInput from './FieldInput.svelte';
 	import FocalPicker from './FocalPicker.svelte';
@@ -51,7 +52,7 @@
 	// never passed the prop, i.e. the stub predates 1.3.0. (`[]` means the
 	// stub is current and no aspects are registered — that's fine and silent.)
 	$effect(() => {
-		if (import.meta.env.DEV && hasFocalField && mediaAspects === undefined) {
+		if (DEV && hasFocalField && mediaAspects === undefined) {
 			console.warn(
 				'[highseam] This collection declares a focalPoint field, but the admin route did not pass `mediaAspects` — ' +
 					'your src/routes/admin/[collection]/[id]/ stubs predate highseam 1.3.0, so aspect previews are disabled. ' +

@@ -23,6 +23,8 @@
 	collection={data.global}
 	values={data.doc}
 	relOptions={data.relOptions}
+	mediaAspects={data.mediaAspects}
+	galleryLayouts={data.galleryLayouts}
 	errors={form?.errors ?? {}}
 	message={form?.message}
 	submitLabel="Save"

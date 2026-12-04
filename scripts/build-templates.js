@@ -52,11 +52,12 @@ copyTree(join(root, 'src/routes/media'), join(out, 'routes/media'));
 // Hooks template.
 writeFileSync(
 	join(out, 'hooks.server.ts'),
-	`import type { Handle } from '@sveltejs/kit';
-import { createCMSHandle } from 'highseam/server/index.js';
+	`import { createCMSHandle } from 'highseam/server/index.js';
 import cmsConfig from './cms.config';
 
-export const handle: Handle = createCMSHandle(cmsConfig) as Handle;
+// No \`Handle\` annotation: SvelteKit 3 moved that type (@sveltejs/kit/hooks),
+// and this file is the same under 2 and 3.
+export const handle = createCMSHandle(cmsConfig);
 `
 );
 

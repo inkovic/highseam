@@ -3,12 +3,15 @@
  * - Cloudflare Workers (D1/R2 bindings)  -> D1Adapter + R2Storage
  * - Node dev server                      -> MemoryAdapter (.data/db.json) + fs storage (.data/uploads)
  */
-import { dev } from '$app/environment';
+// esm-env, not $app/environment: SvelteKit 3 renamed that module ($app/env),
+// and this file has to load under both 2 and 3.
+import { DEV as dev } from 'esm-env';
 import { env } from '$env/dynamic/private';
 import { CMS } from '$lib/core/cms';
 import { D1Adapter } from '$lib/core/adapters/d1';
 import { MemoryAdapter } from '$lib/core/adapters/memory';
 import { R2Storage } from '$lib/core/adapters/r2';
+import type { D1Database, R2Bucket } from '@cloudflare/workers-types';
 import type { CMSConfig, DatabaseAdapter, Doc } from '$lib/core/types';
 import { FsStorage } from './fs-storage';
 
@@ -33,13 +36,45 @@ function nodeFileAdapter(): DatabaseAdapter {
 	});
 }
 
-export function getCMS(cmsConfig: CMSConfig, platform?: App.Platform): CMS {
-	const secret = platform?.env?.CMS_SECRET ?? env.CMS_SECRET ?? cmsConfig.secret;
+/**
+ * The Cloudflare bindings highseam reads. Loosely typed on purpose, so the
+ * `env` exported by `cloudflare:workers` (typed by `wrangler types`) fits.
+ */
+export interface CMSBindings {
+	DB?: unknown;
+	BUCKET?: unknown;
+	CMS_SECRET?: unknown;
+}
+
+/** True inside the Workers runtime (workerd), false on Node. */
+function onWorkers(): boolean {
+	return typeof navigator !== 'undefined' && navigator.userAgent === 'Cloudflare-Workers';
+}
+
+export function getCMS(cmsConfig: CMSConfig, platform?: App.Platform, bindings?: CMSBindings): CMS {
+	// Where the bindings come from depends on the adapter: adapter-cloudflare
+	// up to 7 puts them on `platform.env`; from 9 (SvelteKit 3) there is no
+	// `platform`, and the app passes `env` from `cloudflare:workers`.
+	const found = (platform?.env ?? bindings ?? {}) as CMSBindings;
+	const secret =
+		(typeof found.CMS_SECRET === 'string' ? found.CMS_SECRET : undefined) ?? env.CMS_SECRET ?? cmsConfig.secret;
 
 	// Production on Cloudflare: a fresh, stateless CMS over the D1 binding.
-	if (platform?.env?.DB) {
-		const storage = platform.env.BUCKET ? new R2Storage(platform.env.BUCKET) : undefined;
-		return new CMS({ ...cmsConfig, secret }, new D1Adapter(platform.env.DB), storage);
+	if (found.DB) {
+		const storage = found.BUCKET ? new R2Storage(found.BUCKET as R2Bucket) : undefined;
+		return new CMS({ ...cmsConfig, secret }, new D1Adapter(found.DB as D1Database), storage);
+	}
+
+	// On Workers with no database there is nothing to fall back to: the
+	// in-memory store below would accept writes and lose them with the
+	// isolate. Refuse, and say what to check (1.9.1).
+	if (onWorkers() && !dev) {
+		throw new Error(
+			'[highseam] No D1 binding found. Bind a D1 database as `DB` in your wrangler config. ' +
+				'With @sveltejs/adapter-cloudflare 9+ (SvelteKit 3) bindings are no longer on `event.platform`: ' +
+				"pass them in src/hooks.server.ts — import { env } from 'cloudflare:workers'; " +
+				'export const handle = createCMSHandle(cmsConfig, { env });'
+		);
 	}
 
 	// Dev / Node: a singleton over the JSON-file store.
@@ -71,8 +106,14 @@ export async function getUserFromCookies(
  *   import { createCMSHandle } from 'highseam/server';
  *   import cmsConfig from './cms.config';
  *   export const handle = createCMSHandle(cmsConfig);
+ *
+ * On Cloudflare with @sveltejs/adapter-cloudflare 9+ (SvelteKit 3), where the
+ * bindings are no longer on `event.platform`, pass them:
+ *
+ *   import { env } from 'cloudflare:workers';
+ *   export const handle = createCMSHandle(cmsConfig, { env });
  */
-export function createCMSHandle(cmsConfig: CMSConfig) {
+export function createCMSHandle(cmsConfig: CMSConfig, options: { env?: CMSBindings } = {}) {
 	return async ({
 		event,
 		resolve
@@ -85,7 +126,7 @@ export function createCMSHandle(cmsConfig: CMSConfig) {
 		};
 		resolve: (event: never) => Promise<Response> | Response;
 	}) => {
-		const cms = getCMS(cmsConfig, event.platform);
+		const cms = getCMS(cmsConfig, event.platform, options.env);
 		event.locals.cms = cms;
 		event.locals.user =
 			(await cms.authenticateAPIKey(event.request.headers.get('authorization'))) ??

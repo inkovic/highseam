@@ -1,5 +1,70 @@
 # Changelog
 
+## 1.9.1 — 2026-12-04 · SvelteKit 3
+
+`npm i highseam` in a newly scaffolded app failed with a peer-dependency
+error: SvelteKit 3 has been `latest` since 1 October and the peer range
+stopped at 2. Widening the range was not enough on its own; these are the
+things a fresh SvelteKit 3 app actually hit, each found by scaffolding one
+(`sv create`, 3.4.1), installing the packed release, running
+`highseam-init`, `svelte-check`, the dev server, and a production build on
+workerd (`wrangler dev`) with D1 and R2.
+
+- **Peer range: `@sveltejs/kit` `^3.0.0 || ^2.12.0`.** 2.12 is the first
+  release with `$app/state`, which the admin has imported since 1.8.
+- **No `$app/environment` in the package or the stubs.** SvelteKit 3 renamed
+  it (`$app/env`), so the old import does not resolve there. The package uses
+  `esm-env` (a new dependency, the one Svelte itself uses); the
+  generate-types stub uses `import.meta.env.DEV`.
+- **Cloudflare bindings on `@sveltejs/adapter-cloudflare` 9.** That adapter
+  no longer sets `event.platform`, which is where highseam looked for `DB`
+  and `BUCKET`. Unchanged, a deployed app would have found no database and
+  fallen back to its in-memory store: pages render, writes are accepted, and
+  they are gone with the isolate. Now:
+  - `createCMSHandle(cmsConfig, { env })` takes the bindings, with `env`
+    imported from `cloudflare:workers` in `hooks.server.ts`. `platform.env`
+    is still read first, so adapter-cloudflare 7 apps change nothing.
+  - `highseam-init` writes that into `hooks.server.ts` when the app has
+    adapter-cloudflare 9+, and `--check-stubs` reports a hooks file that
+    lacks it.
+  - On Workers with no D1 binding, highseam now throws with that
+    instruction instead of using the in-memory store. (On Node the
+    in-memory fallback and its warning are unchanged.)
+- **Stubs type-check under SvelteKit 3:** `hooks.server.ts` no longer
+  imports the `Handle` type (it moved to `@sveltejs/kit/hooks`); the list
+  page copies `page.url.search` (the URL is read-only in 3); the
+  generate-types stub no longer needs `@types/node`.
+- **The admin frame's layout is plain CSS.** `AdminShell` laid itself out
+  with responsive utility classes. In an app with its own Tailwind
+  stylesheet there are two Tailwind builds, and on the first dev page load
+  the app's sheet did not yet know the package's classes, so its `.hidden`
+  beat the frame's `md:flex` and the sidebar did not show on desktop. The
+  frame's show/hide and positioning are now scoped CSS, `highseam-init` adds
+  an `@source` line for the package to the app's own Tailwind sheet, and in
+  dev the shell warns in the console if it detects the override.
+- **Create and global forms get the media registries** (`mediaAspects`,
+  `galleryLayouts`), as the edit form does. Creating a media document logged
+  a false "stubs predate 1.3.0" warning, and gallery layouts were not
+  offered on those forms.
+
+Known and left: under SvelteKit 3 the dev server prints one deprecation
+notice for `$env/dynamic/private` (highseam reads `CMS_SECRET` through it).
+It works in 2 and 3; its replacement exists only in 3. The stubs still use
+`json()` from `@sveltejs/kit`, deprecated in 3 and working in both.
+This repo's own demo app is still built on SvelteKit 2.
+
+### Stub changes
+
+- `hooks.server.ts`: no `Handle` import. With adapter-cloudflare 9+:
+  `import { env } from 'cloudflare:workers'` and
+  `createCMSHandle(cmsConfig, { env })`.
+- `routes/admin/[collection]/+page.svelte`: `pageState.url.search`.
+- `routes/api/generate-types/+server.ts`: `import.meta.env.DEV`; untyped
+  dynamic import of `node:fs/promises`.
+- `routes/admin/[collection]/create/+page.server.ts` + `+page.svelte`,
+  `routes/admin/globals/[global]/+page.server.ts` + `+page.svelte`:
+  `mediaAspects` and `galleryLayouts` loaded and passed to `<DocForm>`.
+
 ## 1.9.0 — 2026-12-04 · the editor's release: a frame that travels, jump anywhere, where-used, click-to-edit, media seeking
 
 Nothing here changes stored data or an existing API. An app that upgrades
