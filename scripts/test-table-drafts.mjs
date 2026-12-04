@@ -99,6 +99,25 @@ console.log('\ntable mode: drafts accumulate and reverts drop out');
 	check('reverted field leaves the edit list', versions[0].snapshot._draftFields, ['body']);
 }
 
+console.log('\ntable mode: a draft that edits nothing is not kept (1.9.0)');
+{
+	const { cms } = await fresh();
+	const v = await cms.create(req, 'venues', { name: 'Kingo', body: 'old' });
+	await tick();
+	const same = await cms.update(req, 'venues', v.id, { name: 'Kingo', body: 'old' }, { draft: true });
+	let versions = await cms.findVersions(req, 'venues', v.id);
+	check('saving a draft with no change adds no draft row', versions.map((x) => x.snapshot._status), ['published']);
+	check('and returns the live document', [same.body, same._status], ['old', 'published']);
+	await tick();
+	await cms.update(req, 'venues', v.id, { body: 'new' }, { draft: true });
+	await tick();
+	await cms.update(req, 'venues', v.id, { body: 'old' }, { draft: true }); // typed back
+	versions = await cms.findVersions(req, 'venues', v.id);
+	check('typing the edit back removes the open draft', versions.map((x) => x.snapshot._status), ['published']);
+	check('not counted as unpublished changes', (await cms.find(req, 'venues', { openDrafts: true })).docs.length, 0);
+	check('draft read = the live row', (await cms.findByID(req, 'venues', v.id, { draft: true }))._status, 'published');
+}
+
 console.log('\ntable mode: publish with no open draft');
 {
 	const { cms, db } = await fresh();

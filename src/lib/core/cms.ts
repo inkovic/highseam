@@ -5,7 +5,6 @@
  * validation, and relationship population.
  */
 import { matchesWhere } from './adapters/memory';
-import { extractRichTextRefs } from './richtext';
 import { hashPassword, sha256Hex, signJWT, verifyJWT, verifyPassword } from './crypto';
 import type {
 	AccessArgs,
@@ -27,6 +26,7 @@ import type {
 } from './types';
 import { APIError } from './types';
 import { applyDefaults, sanitizeData, validateData } from './validate';
+import { canReference, collectRefs, type FoundRef } from './refs';
 import { resolveEmbed } from './embed';
 import type { RichTextNode } from './richtext';
 
@@ -684,93 +684,72 @@ export class CMS {
 	 * not before.
 	 */
 	async referencedIds(targetSlug: string): Promise<Set<string>> {
-		await this.init();
 		const referenced = new Set<string>();
-
-		for (const col of this.config.collections) {
-			const fields = col.fields.filter(
-				(f) =>
-					((f.type === 'relationship' || f.type === 'upload' || f.type === 'gallery') &&
-						f.relationTo === targetSlug) ||
-					(f.type === 'link' && (f.relationTo ?? []).includes(targetSlug))
-			);
-			// richText fields can embed uploads/relationships inside their nodes.
-			const richTextFields = col.fields.filter(
-				(f) =>
-					f.type === 'richText' &&
-					(f.uploads === targetSlug || (f.relationships ?? []).includes(targetSlug))
-			);
-			if (fields.length === 0 && richTextFields.length === 0) continue;
-
-			const { docs } = await this.db.find(col.slug, { limit: 0 });
-			for (const doc of docs) {
-				for (const f of fields) {
-					const v = doc[f.name];
-					for (const entry of Array.isArray(v) ? v : [v]) {
-						// gallery items are { id }; links are { doc: { collection, id } };
-						// relationship/upload are bare ids.
-						let id: unknown = entry;
-						if (typeof entry === 'object' && entry !== null) {
-							const e = entry as { id?: unknown; doc?: { collection?: string; id?: unknown } };
-							id = e.doc ? (e.doc.collection === targetSlug ? e.doc.id : undefined) : e.id;
-						}
-						if (typeof id === 'string' && id) referenced.add(id);
-					}
-				}
-				for (const f of richTextFields) {
-					for (const ref of extractRichTextRefs(doc[f.name])) {
-						if (ref.relationTo === targetSlug) referenced.add(ref.id);
-					}
-				}
-			}
-		}
+		await this.scanRefs(targetSlug, (_owner, ref) => referenced.add(ref.id));
 		return referenced;
 	}
 
-	/** Where a specific document is used: [{collection, id, field, title}]. */
+	/**
+	 * Where a specific document is used: [{collection, id, field, title}].
+	 * A use inside a global is reported as collection 'globals', id = the
+	 * global's slug, so `/admin/${collection}/${id}` is its edit page.
+	 */
 	async findUsage(
 		targetSlug: string,
 		id: string
 	): Promise<{ collection: string; id: string; field: string; title: string }[]> {
-		await this.init();
 		const uses: { collection: string; id: string; field: string; title: string }[] = [];
+		const seen = new Set<string>();
+		await this.scanRefs(targetSlug, (owner, ref) => {
+			if (ref.id !== id) return;
+			// A document does not "use" itself (a post embedding itself is not a
+			// reason to keep it).
+			if (owner.collection === targetSlug && owner.id === id) return;
+			const key = `${owner.collection}/${owner.id}/${ref.field}`;
+			if (seen.has(key)) return;
+			seen.add(key);
+			uses.push({ collection: owner.collection, id: owner.id, field: ref.field, title: owner.title });
+		});
+		return uses;
+	}
+
+	/**
+	 * Visit every reference to `targetSlug` held by any collection or global,
+	 * at any depth (arrays, blocks, block nodes in rich text; 1.9.0 — the scan
+	 * used to read top-level fields only, and never globals).
+	 */
+	private async scanRefs(
+		targetSlug: string,
+		visit: (owner: { collection: string; id: string; title: string }, ref: FoundRef) => void
+	): Promise<void> {
+		await this.init();
+		const locales = this.config.localization?.locales ?? [];
+		const titleOf = (v: unknown, fallback: string): string => {
+			// A localized title is stored per locale: show the first one.
+			if (v && typeof v === 'object' && !Array.isArray(v)) v = Object.values(v)[0];
+			return v === null || v === undefined || v === '' ? fallback : String(v);
+		};
 
 		for (const col of this.config.collections) {
-			const titleKey = col.admin?.useAsTitle ?? 'id';
-			const direct = col.fields.filter(
-				(f) =>
-					((f.type === 'relationship' || f.type === 'upload' || f.type === 'gallery') &&
-						f.relationTo === targetSlug) ||
-					(f.type === 'link' && (f.relationTo ?? []).includes(targetSlug))
-			);
-			const rich = col.fields.filter(
-				(f) =>
-					f.type === 'richText' &&
-					(f.uploads === targetSlug || (f.relationships ?? []).includes(targetSlug))
-			);
-			if (direct.length === 0 && rich.length === 0) continue;
-
+			if (!canReference(col.fields, targetSlug)) continue;
+			const titleKey = col.admin?.useAsTitle ?? (col.auth ? 'email' : 'id');
 			const { docs } = await this.db.find(col.slug, { limit: 0 });
 			for (const doc of docs) {
-				const title = String(doc[titleKey] ?? doc.id);
-				for (const f of direct) {
-					const v = doc[f.name];
-					const hit = (Array.isArray(v) ? v : [v]).some((x) => {
-						if (x === id) return true;
-						if (typeof x !== 'object' || x === null) return false;
-						const e = x as { id?: unknown; doc?: { collection?: string; id?: unknown } };
-						if (e.doc) return e.doc.collection === targetSlug && e.doc.id === id;
-						return e.id === id;
-					});
-					if (hit) uses.push({ collection: col.slug, id: doc.id, field: f.name, title });
-				}
-				for (const f of rich) {
-					if (extractRichTextRefs(doc[f.name]).some((r) => r.id === id))
-						uses.push({ collection: col.slug, id: doc.id, field: f.name, title });
+				const owner = { collection: col.slug, id: String(doc.id), title: titleOf(doc[titleKey], String(doc.id)) };
+				for (const ref of collectRefs(col.fields, doc, locales)) {
+					if (ref.relationTo === targetSlug) visit(owner, ref);
 				}
 			}
 		}
-		return uses;
+		for (const g of this.globals) {
+			if (!canReference(g.fields, targetSlug)) continue;
+			const { docs } = await this.db.find(globalsSlug(g.slug), { limit: 1 });
+			if (!docs[0]) continue;
+			const owner = { collection: 'globals', id: g.slug, title: g.label ?? g.slug };
+			for (const ref of collectRefs(g.fields, docs[0], locales)) {
+				if (ref.relationTo === targetSlug) visit(owner, ref);
+			}
+		}
 	}
 
 	// -------------------------------------------------------------------------
@@ -972,6 +951,14 @@ export class CMS {
 			const edited = col.fields
 				.filter((f) => f.name in wanted && !sameFieldValue(f, wanted[f.name], live[f.name]))
 				.map((f) => f.name);
+			// 1.9.0: a draft that edits nothing is not a draft. Autosave after an
+			// edit was typed back, or a Save draft with no change, used to leave
+			// a row with an empty edit list that still counted as "Unpublished
+			// changes". Drop it (and any open draft it would have replaced).
+			if (edited.length === 0) {
+				if (prev) await this.dropOpenDraft(slug, id);
+				return this.afterRead(req, col, originalDoc, opts.depth ?? 1, locale);
+			}
 			const draftDoc: Doc = {
 				...live,
 				...pick(wanted, edited),
