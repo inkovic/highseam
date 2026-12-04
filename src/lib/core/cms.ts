@@ -228,14 +228,26 @@ export class CMS {
 
 		const pseudo = this.globalAsCollection(g);
 		const locale = this.resolveLocale(opts);
-		const data = applyDefaults(pseudo, sanitizeData(pseudo, input));
-		validateData(pseudo, data);
-
 		const store = globalsSlug(slug);
 		const { docs } = await this.db.find(store, { limit: 1 });
-		const wrapped = this.wrapLocalized(pseudo, data, locale, docs[0]);
-		const doc = docs[0]
-			? await this.db.update(store, docs[0].id, wrapped)
+		const stored = docs[0];
+
+		// A default fills a field the first time it is stored. Once a field has
+		// a stored value (an empty one included), leaving it out of the input
+		// means "leave it alone", as on a collection update. Applying defaults
+		// to every save reset saved fields on any partial body (1.8.2).
+		const unstored = stored ? pseudo.fields.filter((f) => !(f.name in stored)) : pseudo.fields;
+		const data = applyDefaults({ ...pseudo, fields: unstored }, sanitizeData(pseudo, input));
+		// Validate the document as it will be stored, not the input alone, so a
+		// partial body is not asked again for required fields already saved.
+		validateData(
+			pseudo,
+			stored ? this.flattenLocalized(pseudo, { ...stripMeta(stored), ...data } as Doc, locale) : data
+		);
+
+		const wrapped = this.wrapLocalized(pseudo, data, locale, stored);
+		const doc = stored
+			? await this.db.update(store, stored.id, wrapped)
 			: await this.db.create(store, wrapped);
 		return this.populate(req, pseudo, this.flattenLocalized(pseudo, doc, locale), opts.depth ?? 1);
 	}

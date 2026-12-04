@@ -192,9 +192,9 @@
 										onChange={(v) => (rows[i][sub.name] = v)}
 									/>
 								{:else if sub.type === 'textarea'}
-									<textarea id="{field.name}-{i}-{sub.name}" rows={3} class={inputClass} bind:value={rows[i][sub.name] as string}></textarea>
+									<textarea id="{field.name}-{i}-{sub.name}" rows={3} class={inputClass} placeholder={sub.admin?.placeholder} bind:value={rows[i][sub.name] as string}></textarea>
 								{:else if sub.type === 'number'}
-									<input id="{field.name}-{i}-{sub.name}" type="number" step="any" class={inputClass} bind:value={rows[i][sub.name] as number} />
+									<input id="{field.name}-{i}-{sub.name}" type="number" step="any" class={inputClass} placeholder={sub.admin?.placeholder} bind:value={rows[i][sub.name] as number} />
 								{:else if sub.type === 'checkbox'}
 									<input id="{field.name}-{i}-{sub.name}" type="checkbox" class="h-4 w-4 accent-(--color-primary)" bind:checked={rows[i][sub.name] as boolean} />
 								{:else if sub.type === 'date'}
@@ -289,7 +289,12 @@
 										}}
 									></textarea>
 								{:else}
-									<input id="{field.name}-{i}-{sub.name}" type={sub.type === 'email' ? 'email' : 'text'} class={inputClass} bind:value={rows[i][sub.name] as string} />
+									<input id="{field.name}-{i}-{sub.name}" type={sub.type === 'email' ? 'email' : 'text'} class={inputClass} placeholder={sub.admin?.placeholder} bind:value={rows[i][sub.name] as string} />
+								{/if}
+								<!-- 1.8.2: a sub-field's own help text. richText and array
+								     sub-fields print theirs themselves. -->
+								{#if sub.admin?.description && sub.type !== 'richText' && sub.type !== 'array'}
+									<p class="text-[11px] text-(--color-muted)">{sub.admin.description}</p>
 								{/if}
 							</div>
 						{/each}

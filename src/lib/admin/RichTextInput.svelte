@@ -1220,7 +1220,7 @@
 													onChange={(v) => (node.fields[sub.name] = v)}
 												/>
 											{:else if sub.type === 'textarea'}
-												<textarea id="{node._key}-{sub.name}" rows="3" class={miniInput} bind:value={node.fields[sub.name] as string}></textarea>
+												<textarea id="{node._key}-{sub.name}" rows="3" class={miniInput} placeholder={sub.admin?.placeholder} bind:value={node.fields[sub.name] as string}></textarea>
 											{:else if sub.type === 'select'}
 												<select id="{node._key}-{sub.name}" class={miniInput} bind:value={node.fields[sub.name] as string}>
 													{#if !sub.required}<option value="">—</option>{/if}
@@ -1229,7 +1229,7 @@
 											{:else if sub.type === 'checkbox'}
 												<input id="{node._key}-{sub.name}" type="checkbox" class="h-4 w-4 accent-(--color-primary)" bind:checked={node.fields[sub.name] as boolean} />
 											{:else if sub.type === 'number'}
-												<input id="{node._key}-{sub.name}" type="number" step="any" class={miniInput} bind:value={node.fields[sub.name] as number} />
+												<input id="{node._key}-{sub.name}" type="number" step="any" class={miniInput} placeholder={sub.admin?.placeholder} bind:value={node.fields[sub.name] as number} />
 											{:else if sub.type === 'relationship' || sub.type === 'upload'}
 												<RelationPicker
 													name="_rt_sub"
@@ -1264,7 +1264,11 @@
 													}}
 												></textarea>
 											{:else}
-												<input id="{node._key}-{sub.name}" type="text" class={miniInput} bind:value={node.fields[sub.name] as string} />
+												<input id="{node._key}-{sub.name}" type="text" class={miniInput} placeholder={sub.admin?.placeholder} bind:value={node.fields[sub.name] as string} />
+											{/if}
+											<!-- 1.8.2: as in BlocksInput rows. -->
+											{#if sub.admin?.description && sub.type !== 'richText' && sub.type !== 'array'}
+												<p class="mt-0.5 text-[11px] text-(--color-muted)">{sub.admin.description}</p>
 											{/if}
 										</div>
 									{/each}

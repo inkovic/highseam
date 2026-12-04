@@ -303,6 +303,10 @@ Singletons (site settings, nav, footer) declared under `globals` in the
 config. `GET/POST /api/globals/<slug>`, edited in the admin under their own
 sidebar section, with the same field types and access control as collections.
 
+`POST` takes a partial body: a field you leave out keeps its saved value. A
+`defaultValue` fills a field the first time it is stored, never over a saved
+value (1.8.2), and what gets validated is the document as it will be stored.
+
 ## Generated TypeScript types
 
 `npm run generate:types` (dev server running) writes `src/generated-types.ts`

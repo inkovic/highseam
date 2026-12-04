@@ -1,5 +1,36 @@
 # Changelog
 
+## 1.8.2 — 2026-12-04 · a partial update to a global keeps saved fields; help text on sub-fields
+
+Both reported by a consumer (Talehoard, 1.8.1 on D1).
+
+- **A partial update to a global no longer resets fields that have a
+  `defaultValue`.** `updateGlobal` applied defaults to the input on every
+  save, so `POST /api/globals/show` with only `{ "support": [...] }` saved
+  `support` and also wrote `title` and `language` back to their defaults, and
+  unticked every checkbox the body did not mention. The admin form posts every
+  field, so it never showed there; a script, the REST or GraphQL API, or a
+  plugin's own save hit it. Now:
+  - a default fills a field the first time it is stored (the first save of
+    the global, or the first save after the field is added to the config);
+  - a field that has a stored value and is left out of the input is left
+    alone, as on a collection update;
+  - validation runs on the document as it will be stored, so a partial body
+    is not refused for a required field that is already saved (before, it was
+    refused unless that field had a default).
+  One change you can see in the admin: emptying a field that has a default
+  now saves it empty (or fails validation if it is required) instead of
+  quietly putting the default back. Collections always behaved that way.
+  Collection `update` never applied defaults and is unchanged.
+  `npm run test:globals`.
+- **Sub-fields show their `admin.placeholder` and `admin.description`.** Rows
+  of an `array` or `blocks` field and block nodes inside rich text rendered
+  each sub-field's label and input only. Placeholders now show on text,
+  email, textarea and number sub-fields, and the description shows under any
+  sub-field.
+
+No stub changes.
+
 ## 1.8.1 — 2026-11-04 · one draft entry, restore into the draft, "Unpublished changes" filter
 
 Found testing 1.8.0 drafts on a real table-backed collection (PawScapes venues).
