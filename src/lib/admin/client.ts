@@ -202,16 +202,91 @@ export function toClientGlobal(g: import('$lib/core/types').GlobalConfig): Clien
 	};
 }
 
-/** Best-effort display string for a cell value in the list view. */
-export function displayValue(value: unknown, useAsTitleOfRelated = 'id'): string {
+/**
+ * Best-effort display string for a cell value in the list view.
+ *
+ * A related document shows its title (title, name, label, email, filename,
+ * slug, in that order), not its id. Until 1.9.0 the id won unless the caller
+ * named a key, so a populated `author` column read as a uuid. Pass
+ * `useAsTitleOfRelated` to pick the key yourself ('id' still gives the id).
+ */
+export function displayValue(value: unknown, useAsTitleOfRelated?: string): string {
 	if (value === null || value === undefined || value === '') return '—';
 	if (typeof value === 'boolean') return value ? 'Yes' : 'No';
-	if (Array.isArray(value)) return value.map((v) => displayValue(v, useAsTitleOfRelated)).join(', ');
+	if (Array.isArray(value)) {
+		if (value.length === 0) return '—';
+		return clip(value.map((v) => displayValue(v, useAsTitleOfRelated)).join(', '));
+	}
 	if (typeof value === 'object') {
 		const o = value as Record<string, unknown>;
-		return String(o[useAsTitleOfRelated] ?? o.title ?? o.name ?? o.email ?? o.id ?? '[object]');
+		// A link value: { url } or { doc: { collection, id } }.
+		if (o.doc && typeof o.doc === 'object' && !('id' in o)) {
+			const d = o.doc as Record<string, unknown>;
+			return clip(`${String(d.collection ?? '')} → ${displayValue(d.title ?? d.id)}`);
+		}
+		let picked: unknown = useAsTitleOfRelated ? o[useAsTitleOfRelated] : undefined;
+		for (const key of ['title', 'name', 'label', 'email', 'filename', 'slug', 'url', 'id']) {
+			if (picked !== undefined && picked !== null && picked !== '') break;
+			picked = o[key];
+		}
+		// A localized title arrives as { en: '…', de: '…' }: show the first.
+		if (picked && typeof picked === 'object' && !Array.isArray(picked))
+			picked = Object.values(picked as Record<string, unknown>)[0];
+		if (picked === undefined || picked === null || picked === '') {
+			// Plain data (a json field): show it as data, never "[object]".
+			try {
+				return clip(JSON.stringify(value));
+			} catch {
+				return '[object]';
+			}
+		}
+		return clip(String(picked));
 	}
 	const s = String(value);
-	if (/^\d{4}-\d{2}-\d{2}T/.test(s)) return new Date(s).toLocaleString();
+	if (ISO_DATE.test(s)) return formatDate(s);
+	return clip(s);
+}
+
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}T/;
+function clip(s: string): string {
 	return s.length > 60 ? s.slice(0, 57) + '…' : s;
+}
+
+/** "4 Dec 2026, 18:27" — or the date alone when the time is midnight UTC (a date field). */
+export function formatDate(iso: string): string {
+	const d = new Date(iso);
+	if (Number.isNaN(d.getTime())) return iso;
+	if (/T00:00:00(\.000)?Z$/.test(iso))
+		return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+	return d.toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+}
+
+/** "just now", "5 min ago", "3 days ago"; older than a month falls back to the date. */
+export function timeAgo(iso: string, now: number = Date.now()): string {
+	const t = new Date(iso).getTime();
+	if (Number.isNaN(t)) return iso;
+	const s = Math.round((now - t) / 1000);
+	if (s < 0) return formatDate(iso);
+	if (s < 45) return 'just now';
+	const m = Math.round(s / 60);
+	if (m < 60) return `${m} min ago`;
+	const h = Math.round(m / 60);
+	if (h < 24) return `${h} hour${h === 1 ? '' : 's'} ago`;
+	const d = Math.round(h / 24);
+	if (d === 1) return 'yesterday';
+	if (d < 31) return `${d} days ago`;
+	return formatDate(iso);
+}
+
+const BUILT_IN_LABELS: Record<string, string> = {
+	id: 'ID',
+	_status: 'Status',
+	createdAt: 'Created',
+	updatedAt: 'Updated',
+	email: 'Email'
+};
+
+/** The heading for a list column: the field's label, not its key (1.9.0). */
+export function columnLabel(collection: Pick<ClientCollection, 'fields'>, name: string): string {
+	return collection.fields.find((f) => f.name === name)?.label ?? BUILT_IN_LABELS[name] ?? labelize(name);
 }

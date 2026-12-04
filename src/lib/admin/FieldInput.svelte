@@ -57,6 +57,18 @@
 			return String((v as Record<string, unknown>).id);
 		return String(v ?? '');
 	}
+
+	// 1.9.0: a live count for fields with a length limit, so the limit is
+	// something you see while typing and not a validation error after Save.
+	const counted = $derived(
+		(field.type === 'text' || field.type === 'textarea') && (field.maxLength ?? 0) > 0
+	);
+	let typed = $state<number | null>(null);
+	const length = $derived(typed ?? asString(value).length);
+	const over = $derived(counted && length > (field.maxLength ?? Infinity));
+	function count(e: Event) {
+		typed = (e.currentTarget as HTMLInputElement | HTMLTextAreaElement).value.length;
+	}
 </script>
 
 <div class="space-y-1.5">
@@ -75,6 +87,8 @@
 			placeholder={field.admin.placeholder}
 			readonly={field.admin.readOnly}
 			disabled={field.admin.readOnly}
+			oninput={counted ? count : undefined}
+			aria-invalid={error || over ? 'true' : undefined}
 		/>
 		{#if field.admin.preview === 'image' && asString(value)}
 			<img src={asString(value)} alt={field.label} class="mt-2 max-h-40 rounded-(--radius) border border-(--color-border)" />
@@ -86,6 +100,8 @@
 			rows="4"
 			class={inputClass}
 			placeholder={field.admin.placeholder}
+			oninput={counted ? count : undefined}
+			aria-invalid={error || over ? 'true' : undefined}
 			readonly={field.admin.readOnly}>{asString(value)}</textarea>
 	{:else if field.type === 'richText'}
 		<textarea
@@ -133,6 +149,10 @@
 			disabled={field.admin.readOnly}
 		/>
 	{:else if field.type === 'select'}
+		<!-- 1.9.0: a multi-select with nothing chosen posts no entry at all, so
+		     the old value stayed and the field could never be emptied. The empty
+		     entry makes "nothing chosen" a value. -->
+		{#if field.hasMany}<input type="hidden" name={field.name} value="" />{/if}
 		<select
 			id={field.name}
 			name={field.name}
@@ -189,8 +209,17 @@
 		</p>
 	{/if}
 
-	{#if field.admin.description && field.type !== 'checkbox' && field.type !== 'array' && field.type !== 'json'}
-		<p class="text-xs text-(--color-muted)">{field.admin.description}</p>
+	{#if counted || (field.admin.description && field.type !== 'checkbox' && field.type !== 'array' && field.type !== 'json')}
+		<div class="flex items-start gap-3">
+			{#if field.admin.description && field.type !== 'checkbox'}
+				<p class="min-w-0 flex-1 text-xs text-(--color-muted)">{field.admin.description}</p>
+			{/if}
+			{#if counted}
+				<p class="ml-auto shrink-0 text-xs tabular-nums {over ? 'font-medium text-(--color-danger)' : 'text-(--color-muted)'}" aria-live="polite">
+					{length} / {field.maxLength}
+				</p>
+			{/if}
+		</div>
 	{/if}
 	{#if error}
 		<p class="text-xs text-(--color-danger)">{error}</p>

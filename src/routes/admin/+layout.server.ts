@@ -4,7 +4,10 @@ import { toClientCollection, labelize } from '$lib/admin/client';
 
 const PUBLIC_ADMIN_ROUTES = ['/admin/login', '/admin/create-first-user'];
 
-export const load: LayoutServerLoad = async ({ locals, url }) => {
+const pickTheme = (v: string | undefined) =>
+	v === 'light' || v === 'dark' || v === 'system' ? v : undefined;
+
+export const load: LayoutServerLoad = async ({ locals, url, cookies }) => {
 	const { cms, user } = locals;
 	const isPublic = PUBLIC_ADMIN_ROUTES.some((p) => url.pathname.startsWith(p));
 
@@ -19,7 +22,8 @@ export const load: LayoutServerLoad = async ({ locals, url }) => {
 	return {
 		user,
 		title: cms.config.admin?.title ?? 'highseam',
-		theme: cms.config.admin?.theme ?? 'system',
+		// 1.9.0: the theme switch in the sidebar stores this browser's choice.
+		theme: pickTheme(cookies.get('hs_theme')) ?? cms.config.admin?.theme ?? 'system',
 		collections: cms.collections.filter((c) => !c.admin?.hidden).map(toClientCollection),
 		globals: cms.globals
 			.filter((g) => !g.admin?.hidden)

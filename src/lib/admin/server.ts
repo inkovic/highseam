@@ -62,3 +62,77 @@ export async function loadRelOptions(
 	}
 	return out;
 }
+
+export interface DashboardRecent {
+	collection: string;
+	collectionLabel: string;
+	id: string;
+	title: string;
+	status: string | null;
+	updatedAt: string;
+}
+export interface DashboardData {
+	/** Documents per collection; -1 = no read access. */
+	counts: Record<string, number>;
+	/** Open (unpublished) drafts per drafts-enabled collection; zeros left out. */
+	drafts: Record<string, number>;
+	/** Most recently edited documents across content collections, newest first. */
+	recent: DashboardRecent[];
+	dbName: string;
+}
+
+/**
+ * Everything the dashboard shows (1.9.0): counts, open drafts, and the
+ * documents edited most recently, so the first screen answers "where was I?".
+ * One query per collection, as the counts alone used to cost, plus one per
+ * collection that has drafts.
+ */
+export async function loadDashboard(cms: CMS, req: ReqContext, limit = 8): Promise<DashboardData> {
+	const counts: Record<string, number> = {};
+	const drafts: Record<string, number> = {};
+	const recent: DashboardRecent[] = [];
+
+	for (const col of cms.collections) {
+		if (col.admin?.hidden) continue;
+		const titleKey = col.admin?.useAsTitle ?? (col.auth ? 'email' : 'id');
+		const label = col.labels?.singular ?? col.slug;
+		// Users and files are not "what I was writing".
+		const content = !col.auth && !cms.uploadConfig(col);
+		try {
+			const res = await cms
+				.find(req, col.slug, content ? { limit: 5, sort: '-updatedAt' } : { limit: 1 }, { depth: 0 })
+				// A table without an updated-at column cannot sort by it: count only.
+				.catch(() => cms.find(req, col.slug, { limit: 1 }, { depth: 0 }));
+			counts[col.slug] = res.totalDocs;
+			if (!content) continue;
+			for (const d of res.docs) {
+				if (typeof d.updatedAt !== 'string' || !d.updatedAt) continue;
+				let title: unknown = d[titleKey];
+				if (title && typeof title === 'object' && !Array.isArray(title)) title = Object.values(title)[0];
+				recent.push({
+					collection: col.slug,
+					collectionLabel: label,
+					id: String(d.id),
+					title: title === null || title === undefined || title === '' ? String(d.id) : String(title),
+					status: typeof d._status === 'string' ? d._status : null,
+					updatedAt: d.updatedAt
+				});
+			}
+		} catch {
+			counts[col.slug] = -1; // no read access
+			continue;
+		}
+		const v = col.versions;
+		if (v && typeof v === 'object' && v.drafts) {
+			try {
+				const open = await cms.find(req, col.slug, { limit: 1, openDrafts: true }, { depth: 0 });
+				if (open.totalDocs > 0) drafts[col.slug] = open.totalDocs;
+			} catch {
+				/* not readable: no draft count */
+			}
+		}
+	}
+
+	recent.sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : a.updatedAt > b.updatedAt ? -1 : 0));
+	return { counts, drafts, recent: recent.slice(0, limit), dbName: cms.db.name };
+}

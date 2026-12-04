@@ -6,11 +6,13 @@ import type { Doc } from '$lib/core/types';
 /** Public post page — resolves rich-text embedded refs server-side. */
 export const load: PageServerLoad = async ({ locals, params, url }) => {
 	const locale = url.searchParams.get('locale') ?? undefined;
+	// In the admin's preview pane (?preview) a signed-in editor sees the draft.
+	const previewing = url.searchParams.has('preview') && Boolean(locals.user);
 	const { docs } = await locals.cms.find(
-		{ user: null },
+		{ user: previewing ? locals.user : null },
 		'posts',
 		{ where: { slug: { equals: params.slug } }, limit: 1 },
-		{ depth: 1, locale }
+		{ depth: 1, locale, draft: previewing }
 	);
 	const post = docs[0];
 	if (!post) error(404, 'Post not found');

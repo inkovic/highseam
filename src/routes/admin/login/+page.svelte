@@ -18,6 +18,7 @@
 				id="email"
 				name="email"
 				type="email"
+				autocomplete="username"
 				required
 				value={form?.email ?? ''}
 				class="w-full rounded-(--radius) border border-(--color-border) bg-(--color-bg) px-3 py-2 text-sm focus:border-(--color-primary) focus:outline-none"
@@ -29,6 +30,7 @@
 				id="password"
 				name="password"
 				type="password"
+				autocomplete="current-password"
 				required
 				class="w-full rounded-(--radius) border border-(--color-border) bg-(--color-bg) px-3 py-2 text-sm focus:border-(--color-primary) focus:outline-none"
 			/>

@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import { page as pageState } from '$app/state';
-	import { displayValue } from '$lib/admin/client';
+	import { columnLabel, displayValue } from '$lib/admin/client';
+	import ListCell from '$lib/admin/ListCell.svelte';
 	import { focalObjectPosition, normalizeFocalPoint } from '$lib/core/media';
 	import type { ActionData, PageData } from './$types';
 
@@ -66,7 +67,7 @@
 		type="search"
 		name="q"
 		value={data.search}
-		placeholder="Search by {data.collection.useAsTitle}…"
+		placeholder="Search by {columnLabel(data.collection, data.collection.useAsTitle).toLowerCase()}…"
 		class="w-60 rounded-(--radius) border border-(--color-border) bg-(--color-elevate) px-3 py-2 text-sm placeholder-(--color-muted) focus:border-(--color-primary) focus:outline-none"
 	/>
 	{#each data.facets as facet (facet.name)}
@@ -179,7 +180,7 @@
 				{#each columns as colName (colName)}
 					<th class="px-4 py-3 font-medium">
 						<a href={sortLink(colName)} class="hover:text-(--color-fg)">
-							{colName}{data.sort === colName ? ' ↑' : data.sort === `-${colName}` ? ' ↓' : ''}
+							{columnLabel(data.collection, colName)}{data.sort === colName ? ' ↑' : data.sort === `-${colName}` ? ' ↓' : ''}
 						</a>
 					</th>
 				{/each}
@@ -199,7 +200,7 @@
 									{displayValue(doc[colName])}
 								</a>
 							{:else}
-								{displayValue(doc[colName])}
+								<ListCell collection={data.collection} {doc} column={colName} />
 							{/if}
 						</td>
 					{/each}

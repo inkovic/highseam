@@ -6,6 +6,8 @@
 	import { pushToast } from '$lib/admin/toast-store.svelte.js';
 	import { editorUi } from '$lib/admin/editor-ui.svelte.js';
 	import VersionCompare from '$lib/admin/VersionCompare.svelte';
+	import UsageList from '$lib/admin/UsageList.svelte';
+	import { confirmDelete } from '$lib/admin/usage';
 	import type { ActionData, PageData } from './$types';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
@@ -95,6 +97,9 @@
 			window.removeEventListener('highseam:autosaved', onAutosaved);
 		};
 	});
+
+	/** Set once the delete confirmation (which looks up usage first) is answered yes. */
+	let deleteConfirmed = false;
 
 	// --- Version compare (1.7.4) ---
 	let compareOpen = $state(false);
@@ -212,12 +217,13 @@
 	});
 </script>
 
-<div class="mb-6 flex items-start justify-between gap-4">
-	<div>
+<!-- flex-wrap: on a narrow screen the buttons drop under the title (1.9.0) -->
+<div class="mb-6 flex flex-wrap items-start justify-between gap-4">
+	<div class="min-w-0">
 		<a href="/admin/{data.collection.slug}" class="text-sm text-(--color-muted) hover:text-(--color-fg)">
 			← {data.collection.labels.plural}
 		</a>
-		<h1 class="mt-1 flex items-center gap-3 text-2xl font-semibold tracking-tight">
+		<h1 class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-2xl font-semibold tracking-tight">
 			{title}
 			{#if data.collection.drafts}
 				{#if data.liveStatus === 'published'}
@@ -234,7 +240,7 @@
 			id: {data.doc.id} · updated {displayValue(data.doc.updatedAt)}
 		</p>
 	</div>
-	<div class="flex shrink-0 items-center gap-2">
+	<div class="flex flex-wrap items-center gap-2">
 		{#if data.previewUrl}
 			<button
 				type="button"
@@ -300,9 +306,18 @@
 			method="POST"
 			action="?/delete"
 			use:enhance
-			onsubmit={(e) => {
-				if (!confirm(`Delete this ${data.collection.labels.singular.toLowerCase()}? This cannot be undone.`))
-					e.preventDefault();
+			onsubmitcapture={(e) => {
+				// 1.9.0: the confirmation names what still points at this document.
+				// Capture phase, so the form does not post while we look that up.
+				if (deleteConfirmed) return;
+				e.preventDefault();
+				e.stopPropagation();
+				const formEl = e.currentTarget;
+				confirmDelete(data.collection.slug, String(data.doc.id), data.collection.labels.singular.toLowerCase()).then((ok) => {
+					if (!ok) return;
+					deleteConfirmed = true;
+					formEl.requestSubmit();
+				});
 			}}
 		>
 			<button class="rounded-(--radius) border border-(--color-danger) px-3 py-1.5 text-sm text-(--color-danger) hover:bg-(--color-danger) hover:text-white">
@@ -327,28 +342,12 @@
 		{@const src = data.doc.source as Record<string, unknown> | undefined}
 		{@const first = data.doc.firstUsedIn as Record<string, unknown> | undefined}
 		<aside class="w-72 shrink-0 space-y-4">
-			<div>
-				<h2 class="mb-2 text-xs font-semibold tracking-widest text-(--color-muted) uppercase">
-					Used in {data.usage.length} place{data.usage.length === 1 ? '' : 's'}
-				</h2>
-				{#if data.usage.length === 0}
-					<p class="text-xs text-(--color-muted)">Not referenced anywhere — safe to delete.</p>
-				{:else}
-					<ul class="space-y-1.5">
-						{#each data.usage as use (use.collection + use.id + use.field)}
-							<li>
-								<a
-									href="/admin/{use.collection}/{use.id}"
-									class="block rounded-(--radius) border border-(--color-border) bg-(--color-elevate) px-3 py-1.5 text-xs hover:border-(--color-primary)"
-								>
-									<span class="font-medium">{use.title}</span>
-									<span class="text-(--color-muted)"> · {use.collection}.{use.field}</span>
-								</a>
-							</li>
-						{/each}
-					</ul>
-				{/if}
-			</div>
+			<UsageList
+				collection={data.collection.slug}
+				id={String(data.doc.id)}
+				usage={data.usage}
+				unusedText="Not referenced anywhere — safe to delete."
+			/>
 			{#if src || first}
 				<div class="space-y-1.5 rounded-(--radius) border border-(--color-border) bg-(--color-elevate) p-3 text-xs">
 					<p class="font-semibold tracking-widest text-(--color-muted) uppercase">Provenance</p>
@@ -400,6 +399,14 @@
 					</li>
 				{/each}
 			</ol>
+			{#if !data.collection.upload}
+				<!-- 1.9.0: any document can be asked where it is used -->
+				<div class="mt-6"><UsageList collection={data.collection.slug} id={String(data.doc.id)} /></div>
+			{/if}
+		</aside>
+	{:else if !data.collection.upload}
+		<aside class="w-72 shrink-0">
+			<UsageList collection={data.collection.slug} id={String(data.doc.id)} />
 		</aside>
 	{/if}
 {/snippet}
@@ -411,7 +418,9 @@
 	bind:this={row}
 	class={paned ? 'flex flex-col gap-8 lg:flex-row lg:items-start lg:gap-0' : 'flex flex-wrap gap-10'}
 >
-	<div bind:this={formWrap} oninput={pushPreview} class="min-w-0 flex-1">
+	<!-- basis: on a narrow screen the side column (versions, usage) wraps under
+	     the form instead of squeezing it (1.9.0). -->
+	<div bind:this={formWrap} oninput={pushPreview} class="min-w-0 flex-1 {paned ? '' : 'basis-[28rem]'}">
 		<DocForm
 			collection={data.collection}
 			values={data.doc}

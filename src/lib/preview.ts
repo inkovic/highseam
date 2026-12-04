@@ -67,3 +67,61 @@ export function onPreviewData<T = Record<string, unknown>>(
 export function isPreviewing(): boolean {
 	return typeof window !== 'undefined' && window.self !== window.top;
 }
+
+/**
+ * Click-to-edit (1.9.0): mark an element as showing a field. In the admin's
+ * preview pane, clicking it scrolls the edit form to that field and focuses
+ * it, so nobody hunts through a long form for the thing they are looking at.
+ * Outside the preview pane it does nothing at all.
+ *
+ *   <h1 use:previewField={'title'}>{post.title}</h1>         <!-- Svelte -->
+ *   previewField(document.querySelector('h1'), 'title');     // anything else
+ *
+ * `field` is the top-level field name in cms.config. Links, buttons and form
+ * controls inside the element keep working; hold Alt to jump from those too.
+ */
+export function previewField(
+	node: HTMLElement,
+	field: string,
+	options: { origin?: string } = {}
+): { update(next: string): void; destroy(): void } {
+	if (!isPreviewing()) return { update() {}, destroy() {} };
+	let name = field;
+	ensurePreviewStyle();
+	node.setAttribute('data-hs-field', name);
+	const onClick = (e: MouseEvent) => {
+		const interactive = (e.target as HTMLElement | null)?.closest?.(
+			'a[href], button, input, select, textarea, summary, label, video, audio, [contenteditable]'
+		);
+		if (interactive && node.contains(interactive) && !e.altKey) return;
+		// The innermost marked element wins.
+		if ((e.target as HTMLElement | null)?.closest?.('[data-hs-field]') !== node) return;
+		e.preventDefault();
+		try {
+			window.parent?.postMessage({ type: 'highseam:focus-field', field: name }, options.origin ?? '*');
+		} catch {
+			/* no parent to tell */
+		}
+	};
+	node.addEventListener('click', onClick);
+	return {
+		update(next: string) {
+			name = next;
+			node.setAttribute('data-hs-field', name);
+		},
+		destroy() {
+			node.removeEventListener('click', onClick);
+			node.removeAttribute('data-hs-field');
+		}
+	};
+}
+
+function ensurePreviewStyle(): void {
+	if (document.getElementById('hs-preview-field-style')) return;
+	const style = document.createElement('style');
+	style.id = 'hs-preview-field-style';
+	style.textContent =
+		'[data-hs-field]{cursor:pointer}' +
+		'[data-hs-field]:hover{outline:2px solid #6366f1;outline-offset:3px;border-radius:2px}';
+	document.head.appendChild(style);
+}

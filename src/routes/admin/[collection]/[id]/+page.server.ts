@@ -44,7 +44,9 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 			versions = list.slice(0, 15).map((v, i) => {
 				const snap = (v.snapshot ?? {}) as Doc;
 				const title = snap[client.useAsTitle];
-				const openDraft = i < lead && doc._status === 'published';
+				// Only the newest row is the open draft; older consecutive draft rows
+				// are autosaves from before 1.8.1 (they fold into it on the next save).
+				const openDraft = i === 0 && lead > 0 && doc._status === 'published';
 				// The open draft: what it changes vs the live doc (table mode: its
 				// recorded edit list, since other fields may be stale copies).
 				// Others (1.7.4): what that save changed vs the version before it;

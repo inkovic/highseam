@@ -103,7 +103,10 @@ const posts = defineCollection({
 	admin: {
 		useAsTitle: 'title',
 		defaultColumns: ['title', '_status', 'author', 'publishedAt'],
-		description: 'Versioned posts with drafts, relationships, and hooks.'
+		description: 'Versioned posts with drafts, relationships, and hooks.',
+		// Live preview of our own public route. The page marks its elements
+		// with previewField(), so clicking one in the pane jumps to its field.
+		preview: { url: (doc) => `/posts/${doc.slug}?preview=1` }
 	},
 	access: {
 		read: publishedOrLoggedIn,

@@ -1,15 +1,6 @@
 import type { PageServerLoad } from './$types';
+import { loadDashboard } from '$lib/admin/server';
 
-export const load: PageServerLoad = async ({ locals }) => {
-	const counts: Record<string, number> = {};
-	for (const col of locals.cms.collections) {
-		if (col.admin?.hidden) continue;
-		try {
-			const { totalDocs } = await locals.cms.find({ user: locals.user }, col.slug, { limit: 1 });
-			counts[col.slug] = totalDocs;
-		} catch {
-			counts[col.slug] = -1; // no read access
-		}
-	}
-	return { counts, dbName: locals.cms.db.name };
-};
+// 1.9.0: the dashboard's data and markup live in the package (loadDashboard +
+// <Dashboard>), so it improves with the package. Add your own fields here.
+export const load: PageServerLoad = ({ locals }) => loadDashboard(locals.cms, { user: locals.user });

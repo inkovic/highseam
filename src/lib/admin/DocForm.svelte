@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import { beforeNavigate } from '$app/navigation';
+	import { tick } from 'svelte';
 	import BlocksInput from './BlocksInput.svelte';
 	import FieldInput from './FieldInput.svelte';
 	import FocalPicker from './FocalPicker.svelte';
@@ -147,6 +148,53 @@
 				?.scrollIntoView({ block: 'center', behavior: 'smooth' });
 		});
 	});
+	// --- click-to-edit (1.9.0) ---
+	// A preview page that marks its elements with previewField() (from
+	// highseam/preview) posts the field's name when one is clicked. Bring that
+	// field into view: its tab or section opened, the row flashed, the first
+	// control focused. Only a frame on this page may ask.
+	let flash = $state('');
+	let flashTimer: ReturnType<typeof setTimeout> | undefined;
+	async function revealField(name: string) {
+		const top = name.split('.')[0];
+		const field = visibleFields.find((f) => f.name === top);
+		if (!field || !formEl) return;
+		if (field.admin.position === 'sidebar') metaOpen = true;
+		else if (field.admin.group && useTabs) activeTab = field.admin.group;
+		await tick();
+		const row = formEl.querySelector<HTMLElement>(`[data-hs-row="${CSS.escape(top)}"]`);
+		if (!row) return;
+		const section = row.closest('details');
+		if (section) section.open = true;
+		row.scrollIntoView({ block: 'center', behavior: 'smooth' });
+		// The writing surface first (a rich-text row leads with toolbar buttons).
+		(
+			row.querySelector<HTMLElement>('[contenteditable="true"]') ??
+			row.querySelector<HTMLElement>(
+				'input:not([type="hidden"]):not([type="file"]):not([disabled]), textarea:not([disabled]), select:not([disabled])'
+			)
+		)?.focus({ preventScroll: true });
+		clearTimeout(flashTimer);
+		flash = '';
+		await tick();
+		flash = top;
+		flashTimer = setTimeout(() => (flash = ''), 1600);
+	}
+	$effect(() => {
+		if (typeof window === 'undefined') return;
+		const onMessage = (e: MessageEvent) => {
+			const msg = e.data as { type?: unknown; field?: unknown } | null;
+			if (!msg || msg.type !== 'highseam:focus-field' || typeof msg.field !== 'string') return;
+			const fromOurFrame = [...document.querySelectorAll('iframe')].some((f) => f.contentWindow === e.source);
+			if (fromOurFrame) revealField(msg.field);
+		};
+		window.addEventListener('message', onMessage);
+		return () => {
+			window.removeEventListener('message', onMessage);
+			clearTimeout(flashTimer);
+		};
+	});
+
 	const inputClass =
 		'w-full rounded-(--radius) border border-(--color-border) bg-(--color-elevate) px-3 py-2 text-sm focus:border-(--color-primary) focus:outline-none';
 	const isEdit = $derived(Boolean(values.id));
@@ -223,6 +271,7 @@
 	class="flex {wide ? 'flex-row items-start gap-8' : 'flex-col gap-5'}"
 >
 	{#snippet fieldRow(field: (typeof collection.fields)[number])}
+		<div data-hs-row={field.name} class="space-y-1.5 rounded-(--radius)" class:hs-flash={flash === field.name}>
 		{#if field.type === 'blocks' || field.type === 'array'}
 			<BlocksInput {field} mediaAspects={mediaAspects ?? []} {galleryLayouts} value={values[field.name]} {relOptions} />
 			{#if errors[field.name]}<p class="text-xs text-(--color-danger)">{errors[field.name]}</p>{/if}
@@ -235,6 +284,7 @@
 		{:else}
 			<FieldInput {field} mediaAspects={mediaAspects ?? []} value={values[field.name]} {relOptions} error={errors[field.name]} />
 		{/if}
+		</div>
 	{/snippet}
 
 	<div class="min-w-0 flex-1 space-y-5 {wide ? '' : 'order-2'}">
@@ -286,7 +336,7 @@
 			<label class="block text-xs font-medium tracking-wide text-(--color-muted) uppercase" for="email">
 				Email <span class="text-(--color-primary)">*</span>
 			</label>
-			<input id="email" name="email" type="email" value={String(values.email ?? '')} class={inputClass} />
+			<input id="email" name="email" type="email" autocomplete="off" value={String(values.email ?? '')} class={inputClass} />
 			{#if errors.email}<p class="text-xs text-(--color-danger)">{errors.email}</p>{/if}
 		</div>
 		<div class="space-y-1.5">
@@ -297,6 +347,7 @@
 				id="password"
 				name="password"
 				type="password"
+				autocomplete="new-password"
 				placeholder={isEdit ? 'Leave blank to keep current password' : ''}
 				class={inputClass}
 			/>
@@ -432,3 +483,26 @@
 	{/if}
 </form>
 </div>
+
+<style>
+	/* The row a preview click just jumped to. */
+	.hs-flash {
+		animation: hs-flash 1.6s ease-out;
+	}
+	@keyframes hs-flash {
+		0%,
+		35% {
+			box-shadow: 0 0 0 6px color-mix(in srgb, var(--color-primary) 28%, transparent);
+			background: color-mix(in srgb, var(--color-primary) 10%, transparent);
+		}
+		100% {
+			box-shadow: 0 0 0 6px transparent;
+			background: transparent;
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.hs-flash {
+			animation-duration: 0.01s;
+		}
+	}
+</style>

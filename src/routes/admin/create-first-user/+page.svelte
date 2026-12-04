@@ -20,12 +20,12 @@
 		</div>
 		<div>
 			<label class="mb-1.5 block text-xs font-medium tracking-wide text-(--color-muted) uppercase" for="email">Email</label>
-			<input id="email" name="email" type="email" required value={form?.email ?? ''} class={inputClass} />
+			<input id="email" name="email" type="email" autocomplete="username" required value={form?.email ?? ''} class={inputClass} />
 			{#if form?.errors?.email}<p class="mt-1 text-xs text-(--color-danger)">{form.errors.email}</p>{/if}
 		</div>
 		<div>
 			<label class="mb-1.5 block text-xs font-medium tracking-wide text-(--color-muted) uppercase" for="password">Password</label>
-			<input id="password" name="password" type="password" required class={inputClass} />
+			<input id="password" name="password" type="password" autocomplete="new-password" required class={inputClass} />
 			{#if form?.errors?.password}<p class="mt-1 text-xs text-(--color-danger)">{form.errors.password}</p>{/if}
 		</div>
 		{#if form?.message}
