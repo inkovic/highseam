@@ -23,6 +23,18 @@ its caption and date with it and left its URL behind.
 - Each row now gets a stable key held beside the rows and never serialized,
   so the stored value is the same shape as before. A row's collapsed state
   already travelled with it.
+- **Removing an item from a bullet or numbered list removes that item on
+  screen too.** The same fault, one level down: list items in rich text were
+  looped by position and each box is painted once. Take the middle item out
+  of three and the editor went on showing the first two, while the data held
+  the first and third. Saving then was right; typing in a box first wrote
+  the wrong item's text over the right one. The list is now painted again
+  from the data when an item is removed.
+- Both were then checked on a real document page, not only on the component:
+  a repeater on the form and one inside a rich-text block, each row carrying
+  an embed, a link, tags, an upload, a gallery, rich text and a nested
+  repeater. Move a row to the top, remove a row, save, read the document
+  back.
 
 No stub changes.
 

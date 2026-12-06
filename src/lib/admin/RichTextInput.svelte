@@ -538,6 +538,23 @@
 		};
 	}
 
+	/**
+	 * Take one item out of a list (1.9.4). The items are looped by position and
+	 * each box is painted once, at mount, so after a splice the boxes stayed
+	 * where they were: remove the middle of three and the screen kept the first
+	 * two while the data kept the first and third, and the next keystroke in a
+	 * box wrote the wrong item's text over the right one. Items are bare
+	 * strings with nothing to key on, so the list gets a fresh `_key` and is
+	 * painted again from the data. That is the remount the note on `editable`
+	 * above describes.
+	 */
+	function removeListItem(i: number, j: number) {
+		const node = nodes[i];
+		if (node.type !== 'ul' && node.type !== 'ol') return;
+		node.items.splice(j, 1);
+		node._key = key();
+	}
+
 	function exec(cmd: string, arg?: string) {
 		document.execCommand(cmd, false, arg);
 	}
@@ -992,7 +1009,7 @@
 										onpaste={(e) => onPaste(e, i)}
 										class="min-h-[1.4rem] flex-1 py-1 text-sm text-(--color-fg) focus:outline-none"
 									></div>
-									<button type="button" class="{ctl} mt-1" onclick={() => node.items.splice(j, 1)}>✕</button>
+									<button type="button" class="{ctl} mt-1" onclick={() => removeListItem(i, j)}>✕</button>
 								</div>
 							{/each}
 							<button type="button" class="text-xs text-(--color-muted) hover:text-(--color-primary)" onclick={() => node.items.push('')}>
