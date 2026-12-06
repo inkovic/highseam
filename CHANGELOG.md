@@ -1,5 +1,31 @@
 # Changelog
 
+## 1.9.4 — 2026-12-06 · repeater rows keep their own editors when moved
+
+Found on PawScapes: a row added to a reels block and moved to the top took
+its caption and date with it and left its URL behind.
+
+- **Repeater rows are keyed by identity, not by position.** The row loop in
+  the repeater (`blocks` and `array` fields, including an `array` inside a
+  rich-text block) was keyed by index. Add, move and remove changed the data
+  correctly, but every row's components stayed where they were and were
+  handed the next row's values. Text, number, date, select and checkbox
+  inputs followed, because they read their value on every render. Editors
+  that copy their value once when created did not: embed, link, gallery,
+  tags, relationship and upload pickers, rich text and nested repeaters went
+  on showing the row that used to be in that position.
+- **What it could do to the data.** The stored order was right while the
+  screen was wrong, so a save straight after a move was correct. But an
+  embed box writes its value back on blur: clicking into a stale URL box and
+  out again, without typing, put the wrong row's URL on that row, or cleared
+  it. Worth a look at any repeater with an embed sub-field that was
+  reordered or had a row removed in the admin.
+- Each row now gets a stable key held beside the rows and never serialized,
+  so the stored value is the same shape as before. A row's collapsed state
+  already travelled with it.
+
+No stub changes.
+
 ## 1.9.3 — 2026-12-04 · GraphQL in dev on the Cloudflare adapter
 
 One more from the same run as 1.9.2, found a few hours later while taking

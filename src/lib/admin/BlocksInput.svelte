@@ -61,6 +61,15 @@
 
 	let rows = $state<Row[]>(initialRows());
 	let collapsed = $state<boolean[]>(initialRows().map(() => false));
+	// 1.9.4: one stable key per row, kept beside `rows` and never serialized.
+	// The row loop was keyed by index, so add/move/remove left every row's
+	// components where they were and only handed them new props. Sub-field
+	// editors that seed local state once from their prop (embed, link,
+	// gallery, tags, nested richText and repeaters) kept showing the previous
+	// row's value, and an embed box wrote that stale value into the row on
+	// blur. Keyed by identity, a row's components travel with its data.
+	let nextKey = 0;
+	let keys = $state<number[]>(initialRows().map(() => nextKey++));
 	let hiddenInput: HTMLInputElement | undefined = $state();
 
 	const serialized = $derived(
@@ -104,16 +113,19 @@
 		}
 		rows.push(row);
 		collapsed.push(false);
+		keys.push(nextKey++);
 	}
 	function removeRow(i: number) {
 		rows.splice(i, 1);
 		collapsed.splice(i, 1);
+		keys.splice(i, 1);
 	}
 	function move(i: number, dir: -1 | 1) {
 		const j = i + dir;
 		if (j < 0 || j >= rows.length) return;
 		[rows[i], rows[j]] = [rows[j], rows[i]];
 		[collapsed[i], collapsed[j]] = [collapsed[j], collapsed[i]];
+		[keys[i], keys[j]] = [keys[j], keys[i]];
 	}
 
 	function relId(v: unknown): string {
@@ -145,7 +157,7 @@
 	{/if}
 
 	<div class="space-y-2">
-		{#each rows as row, i (i)}
+		{#each rows as row, i (keys[i])}
 			{@const block = blockFor(row)}
 			<div class="rounded-(--radius) border border-(--color-border) bg-(--color-elevate)">
 				<div class="flex items-center justify-between {collapsed[i] ? '' : 'border-b'} border-(--color-border) px-3 py-1.5">
